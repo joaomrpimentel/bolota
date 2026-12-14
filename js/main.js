@@ -80,7 +80,8 @@ function updateEmotes(dt, now) {
   const auto = (key, every, fn) => { if (now >= (updateEmotes[key] || 0)) { updateEmotes[key] = now + every; fn(); } };
   if (B.present > 0.5 && B.M.sleep.t > 0.5)
     auto('z', 0.95, () => spawn('z', { life: 2.3, size: 0.85, p0: [h[0] + 0.12, h[1] + 0.12, h[2] + 0.05], v: [0.12, 0.33, 0], sway: 1, grow: 0.7 }));
-  if (B.present > 0.5 && (B.tremble > 0 || B.M.melt.t > 0.5)) auto('sw', 1.7, () => emote('sweat'));
+  // suor: com medo, ou enquanto derrete (já virou panqueca: para)
+  if (B.present > 0.5 && (B.tremble > 0 || (B.M.melt.t > 0.5 && B.M.melt.v < 0.85))) auto('sw', 1.0, () => emote('sweat'));
   if (B.chase) auto('q', 2.4, () => emote(Math.random() < 0.5 ? '?' : '!'));
 
   for (const e of emos) {
