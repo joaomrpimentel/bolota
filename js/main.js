@@ -2,6 +2,7 @@
 'use strict';
 
 const BOIL_FPS = 8;     // textura troca de "desenho" 8x/s, só enquanto algo anima
+const PASTEL = new URLSearchParams(location.search).get('pastel') === '1' ? 1 : 0; // paleta pastel (teste)
 const SCALE = new URLSearchParams(location.search).get('q') === 'hi' ? 1 : 0.75; // resolução interna
 
 const canvas = document.getElementById('c');
@@ -15,7 +16,7 @@ const FS = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 uRes;
-uniform float uTime, uFrame, uGrow, uSquash, uBlink;
+uniform float uTime, uFrame, uGrow, uSquash, uBlink, uPastel;
 
 // ---------- ruído ----------
 float h13(vec3 p){ p = fract(p*0.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -37,7 +38,13 @@ vec4 smU(vec4 a, vec4 b, float k){
 }
 vec4 U(vec4 a, vec4 b){ return b.x < a.x ? b : a; }
 
-vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+// todas as cores passam por aqui; com uPastel, dessatura e clareia (giz/massinha de bebê)
+vec3 lin(vec3 c){
+  vec3 p = mix(c, vec3(1.0,0.98,0.97), 0.38);                    // clareia...
+  p = clamp(mix(vec3(dot(p, vec3(0.299,0.587,0.114))), p, 1.45), 0.0, 1.0); // ...e devolve a saturação
+  c = mix(c, p, uPastel);
+  return pow(c, vec3(2.2));
+}
 
 // ---------- cena ----------
 const vec3 PLANT = vec3(0.35, 1.03, 0.15);
@@ -195,7 +202,7 @@ void main(){
   float spe = pow(clamp(dot(n,hv),0.,1.), 18.0) * 0.12 * sh;    // brilho fosco de massinha
   float fre = pow(1.0 - clamp(dot(n,-rd),0.,1.), 3.0);
 
-  vec3 col = alb * vec3(1.0,0.9,0.78) * 2.1 * dif * mix(0.3, 1.0, sh);
+  vec3 col = alb * vec3(1.0,0.9,0.78) * 2.1 * dif * mix(0.3 + 0.15*uPastel, 1.0, sh);
   col += alb * vec3(0.5,0.6,0.75) * 0.55 * sky * occ;
   col += alb * vec3(0.6,0.45,0.3) * 0.25 * bounce * occ;
   col += alb * alb * 0.35 * fre * occ;                          // "subsuperfície" falsa na borda
@@ -222,7 +229,7 @@ if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgram
 gl.useProgram(prog);
 gl.bindVertexArray(gl.createVertexArray());
 const U = {};
-for (const n of ['uRes','uTime','uFrame','uGrow','uSquash','uBlink']) U[n] = gl.getUniformLocation(prog, n);
+for (const n of ['uRes','uTime','uFrame','uGrow','uSquash','uBlink','uPastel']) U[n] = gl.getUniformLocation(prog, n);
 
 // ---------- estado ----------
 const NAMES = ['semente', 'broto', 'mudinha', 'flor'];
@@ -258,6 +265,7 @@ function draw(t, frame){
   gl.uniform1f(U.uGrow, st.g);
   gl.uniform1f(U.uSquash, Math.max(-0.25, Math.min(0.25, st.v * 0.06)));
   gl.uniform1f(U.uBlink, st.blink);
+  gl.uniform1f(U.uPastel, PASTEL);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 

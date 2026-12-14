@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Brota — atual × pastel</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #222; overflow: hidden; font: 600 14px system-ui, sans-serif; }
+  .row { display: flex; height: 100%; gap: 4px; }
+  .cell { flex: 1; position: relative; }
+  iframe { border: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 12px; left: 12px; background: #fff6e8; color: #5a4a3c; padding: 4px 12px; border-radius: 999px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="cell"><iframe src="index.html"></iframe><span class="tag">atual</span></div>
+  <div class="cell"><iframe src="index.html?pastel=1"></iframe><span class="tag">pastel</span></div>
+</div>
+</body>
+</html>
