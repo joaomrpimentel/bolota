@@ -1,7 +1,7 @@
 // Brota — prova de estilo "massinha": raymarching de SDF em WebGL2, animação stop-motion a 12 fps.
 'use strict';
 
-const FPS = 12;          // stop-motion: a cena só muda 12 vezes por segundo
+const BOIL_FPS = 8;     // textura troca de "desenho" 8x/s, só enquanto algo anima
 const SCALE = new URLSearchParams(location.search).get('q') === 'hi' ? 1 : 0.75; // resolução interna
 
 const canvas = document.getElementById('c');
@@ -103,9 +103,13 @@ vec4 critter(vec3 p){
   r = smU(r, vec4(sdEll(cq - vec3(0.16,-0.04,0.17), vec3(0.05,0.03,0.025)), lin(vec3(0.98,0.56,0.62))), 0.015);
   // olhos
   vec3 eq = q; eq.x = abs(eq.x); eq -= vec3(0.085, 0.05, 0.2);
-  float bl = max(uBlink, 0.08);
-  r = U(r, vec4(sdEll(eq, vec3(0.06, 0.065*bl, 0.045)), lin(vec3(0.98,0.97,0.94))));
-  if (uBlink > 0.5) r = U(r, vec4(length(eq - vec3(-0.008,0.0,0.04)) - 0.03, vec3(0.012)));
+  if (uBlink > 0.5){
+    r = U(r, vec4(sdEll(eq, vec3(0.06, 0.065, 0.045)), lin(vec3(0.98,0.97,0.94))));
+    r = U(r, vec4(length(eq - vec3(-0.008,0.0,0.04)) - 0.03, vec3(0.012)));
+  } else {
+    // olho fechado: tracinho de massinha (elipsoide achatado demais estraga a distância e escurece a cena)
+    r = U(r, vec4(sdCap(eq, vec3(-0.045,-0.005,0.03), vec3(0.045,-0.005,0.03), 0.013), lin(vec3(0.3,0.22,0.35))));
+  }
   return r;
 }
 
@@ -113,10 +117,14 @@ vec4 map(vec3 p){
   // cenário: chão + fundo curvo (ciclorama de papel)
   vec4 r = smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
 
-  // calombos de massinha que "fervem" em ciclo de 3 desenhos, como stop-motion
-  float boil = mod(floor(uFrame/3.0), 3.0);                     // troca de "desenho" 4x por segundo
-  vec3 bp = p*5.0 + vec3(boil*0.05, boil*0.03, 0);           // deslocamento pequeno: tremor sutil
-  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*0.08)-0.5)*0.008;
+  // volume envolvente: longe da ilha não calcula ruído nem objetos
+  float bnd = sdEll(p - vec3(0,1.0,0), vec3(2.05,1.65,1.75));
+  if (bnd > 0.2) return U(r, vec4(bnd, vec3(0)));
+
+  // calombos de massinha; uFrame só avança durante animações ("ferve" em ciclo de 3 desenhos)
+  float boil = mod(uFrame, 3.0);
+  vec3 bp = p*5.0 + vec3(boil*1.7, boil*0.9, 0);
+  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*3.1)-0.5)*0.008;
 
   // ilha
   vec3 soil = lin(vec3(0.6,0.36,0.22));
@@ -129,8 +137,9 @@ vec4 map(vec3 p){
   isl = smU(isl, vec4(sdEll(p - vec3(1.15,1.02,-0.55), vec3(0.22,0.15,0.18)), stone), 0.05);
   isl = smU(isl, vec4(sdEll(p - vec3(1.38,0.99,-0.25), vec3(0.09,0.06,0.08)), stone), 0.04);
 
-  vec4 obj = smU(isl, plant(p), 0.04);
-  obj = U(obj, critter(p));
+  vec4 obj = isl;
+  if (length(p - PLANT - vec3(0,0.65,0)) < 1.0) obj = smU(obj, plant(p), 0.04);
+  if (length(p - CRIT) < 0.62) obj = U(obj, critter(p));
   obj.x += lump;
   return U(r, obj);
 }
@@ -157,9 +166,7 @@ float ao(vec3 p, vec3 n){
 
 void main(){
   vec2 uv = (2.0*gl_FragCoord.xy - uRes) / uRes.y;
-  // câmera fixa, com um tremidinho de stop-motion por quadro
-  vec3 jit = (vec3(h13(vec3(uFrame,1,2)), h13(vec3(uFrame,3,4)), 0.0) - 0.5) * 0.0;
-  vec3 ro = vec3(0.0, 2.7, 5.0) + jit, ta = vec3(0.0, 0.95, 0.0);
+  vec3 ro = vec3(0.0, 2.7, 5.0), ta = vec3(0.0, 0.95, 0.0);
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
   vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.6*ww);
 
@@ -225,14 +232,16 @@ addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') setLevel(
 
 function resize(){
   const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = Math.round(innerWidth * dpr * SCALE);
-  canvas.height = Math.round(innerHeight * dpr * SCALE);
+  // limita ~1,4 Mpx internos (telas grandes/ultrawide), upscale pelo navegador
+  const px = innerWidth * innerHeight * dpr * dpr;
+  const sc = SCALE * Math.min(1, Math.sqrt(1.4e6 / (px * SCALE * SCALE)));
+  canvas.width = Math.round(innerWidth * dpr * sc);
+  canvas.height = Math.round(innerHeight * dpr * sc);
   gl.viewport(0, 0, canvas.width, canvas.height);
-  lastFrame = -1;
 }
 addEventListener('resize', resize);
 
-let lastFrame = -1, last = performance.now() / 1000;
+let last = performance.now() / 1000, boilFrame = 0, boilT = 0;
 resize();
 
 function draw(t, frame){
@@ -256,8 +265,10 @@ function tick(nowMs){
   if (now > st.nextBlink){ st.blink = 0; st.blinkEnd = now + 0.17; st.nextBlink = now + 2 + Math.random()*3; }
   if (st.blink === 0 && now > st.blinkEnd) st.blink = 1;
 
-  const frame = Math.floor(now * FPS);
-  if (frame !== lastFrame){ lastFrame = frame; draw(frame / FPS, frame); }
+  // a textura só "ferve" enquanto a planta está crescendo/balançando
+  const animating = Math.abs(st.level - st.g) > 0.01 || Math.abs(st.v) > 0.05;
+  if (animating){ boilT += dt; if (boilT >= 1 / BOIL_FPS){ boilT = 0; boilFrame++; } }
+  draw(now, boilFrame);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
