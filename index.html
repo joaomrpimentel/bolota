@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brota — prova de massinha</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #b9cbd6; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: pointer; }
+  #hud {
+    position: fixed; left: 0; right: 0; bottom: 18px; text-align: center;
+    font: 600 15px/1.4 ui-rounded, "Nunito", system-ui, sans-serif; color: #5a4a3c;
+    pointer-events: none; letter-spacing: .02em;
+  }
+  #hud b { background: #fff6e8; border-radius: 999px; padding: 4px 12px; box-shadow: 0 2px 0 #d9c7ad; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><b id="lvl">semente</b> &nbsp; clique para crescer · R reinicia</div>
+<script src="js/main.js"></script>
+</body>
+</html>
