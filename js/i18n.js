@@ -44,7 +44,6 @@
     pt: {
       loading: 'amassando a massinha…', play: 'jogar', helpBtn: 'como jogar', endingsBtn: 'finais', lang: 'English',
       back: 'voltar', again: 'de novo', menu: 'menu', sound: 'som', soundOn: 'som: sim', soundOff: 'som: não',
-      tagline: 'um quebra-cabeça de massinha',
       tRestart: 'recomeçar (R)', tMenu: 'menu (Esc)', tHelp: 'como jogar', tSound: 'som (M)', tLang: 'idioma', tEnds: 'finais',
       hint: 'R recomeça · M som · Esc menu',
       helpTitle: 'como jogar',
@@ -66,7 +65,6 @@
     en: {
       loading: 'kneading the clay…', play: 'play', helpBtn: 'how to play', endingsBtn: 'endings', lang: 'Português',
       back: 'back', again: 'again', menu: 'menu', sound: 'sound', soundOn: 'sound: on', soundOff: 'sound: off',
-      tagline: 'a clay puzzle',
       tRestart: 'restart (R)', tMenu: 'menu (Esc)', tHelp: 'how to play', tSound: 'sound (M)', tLang: 'language', tEnds: 'endings',
       hint: 'R restart · M sound · Esc menu',
       helpTitle: 'how to play',
