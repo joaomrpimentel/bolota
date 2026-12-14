@@ -7,7 +7,7 @@ window.BROTA_FS = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 uRes;
-uniform float uTime, uFrame, uBlink, uPastel, uSquash, uRain, uSun, uNight;
+uniform float uTime, uFrame, uSunFrame, uBlink, uPastel, uSquash, uRain, uSun, uNight;
 uniform vec4 uPlant;   // x crescimento 0..5, y murcha, z molhado, w rachado
 uniform vec2 uStone;   // x presença, y queda
 uniform vec4 uBol;     // xyz posição, w presença
@@ -55,10 +55,11 @@ vec3 lin(vec3 c){
 }
 
 // calombos de massinha; uFrame só avança durante animações ("ferve" em ciclo de 3 desenhos)
-float lumpf(vec3 p){
-  float boil = mod(uFrame, 3.0);
+float lumpB(vec3 p, float frame){
+  float boil = mod(frame, 3.0);
   return (vnoise(p*5.0 + vec3(boil*1.7, boil*0.9, 0))-0.5)*0.03 + (vnoise(p*23.0 + boil*3.1)-0.5)*0.008;
 }
+float lumpf(vec3 p){ return lumpB(p, uFrame); }
 // versão para objetos pequenos: calombos mais finos
 float lumpS(vec3 p){
   float boil = mod(uFrame, 3.0);
@@ -68,7 +69,7 @@ float lumpS(vec3 p){
 const vec3 PLANT = vec3(0.12, 1.03, -0.4);
 const vec3 STONE = vec3(0.62, 1.01, -0.5);
 const vec3 WORM  = vec3(-0.25, 1.0, 0.62);
-const vec3 SUN   = vec3(2.3, 3.55, -2.2);
+const vec3 SUN   = vec3(2.3, 3.25, -2.2);
 const vec3 DARK  = vec3(0.03, 0.02, 0.03);
 
 // ---------- planta: semente → broto → mudinha → árvore florida → frutas ----------
@@ -189,7 +190,7 @@ vec4 worm(vec3 p){
   return r;
 }
 
-// nuvem de massinha com carinha sonolenta; aperta (uExtra.z) quando chove
+// nuvem de massinha; aperta (uExtra.z) quando chove
 vec4 cloud(vec3 p){
   vec3 q = (p - uCloud.xyz) / uCloud.w;
   float sqz = uExtra.z;
@@ -199,9 +200,6 @@ vec4 cloud(vec3 p){
   r = smU(r, vec4(length(q - vec3(0.38,-0.06,0)) - 0.27, c), 0.12);
   r = smU(r, vec4(length(q - vec3(-0.37,-0.08,0.05)) - 0.25, c), 0.12);
   r = smU(r, vec4(length(q - vec3(0.1,0.2,-0.02)) - 0.28, c), 0.12);
-  vec3 eq = q; eq.x = abs(eq.x);
-  r = U(r, vec4(sdCap(eq, vec3(0.06,-0.01,0.345), vec3(0.14,0.0,0.33), 0.016), lin(vec3(0.35,0.35,0.45))));
-  r = smU(r, vec4(sdEll(eq - vec3(0.21,-0.09,0.29), vec3(0.055,0.03,0.03)), lin(vec3(0.98,0.7,0.75))), 0.02);
   r.x *= uCloud.w * (1.0 - 0.25*sqz);
   return r;
 }
@@ -221,21 +219,19 @@ vec4 rain(vec3 p){
   return vec4(max(d, cyl), lin(vec3(0.45,0.66,0.96)));
 }
 
-// sol de massinha: bolota amarela com raios gordinhos e carinha
+// sol de massinha: gira em passos (stop-motion); a textura gira junto e "ferve" sozinha
 vec4 sun(vec3 p, vec3 sp){
+  float st = floor(uTime*8.0)/8.0;                                // tempo em passos de 8 quadros/s
   vec3 q = p - sp;
+  q.xy = rot(st*0.25) * q.xy;
   float s = uSun;
   vec4 r = vec4(length(q) - 0.34*s, lin(vec3(1.0,0.8,0.3)));
   float sect = 6.2831/8.0;
-  float a = atan(q.y, q.x) + uTime*0.25; a = mod(a + sect*0.5, sect) - sect*0.5;
+  float a = atan(q.y, q.x); a = mod(a + sect*0.5, sect) - sect*0.5;
   vec3 rq = vec3(cos(a)*length(q.xy), sin(a)*length(q.xy), q.z);
-  float pulse = 1.0 + 0.08*sin(uTime*3.0);
+  float pulse = 1.0 + 0.08*sin(st*3.0);
   r = smU(r, vec4(sdCone(rq, vec3(0.38*s,0,0), vec3(0.6*s*pulse,0,0), 0.075*s, 0.035*s), lin(vec3(1.0,0.66,0.22))), 0.05);
-  // carinha (virada pra câmera)
-  vec3 eq = q; eq.x = abs(eq.x);
-  r = U(r, vec4(sdCap(eq, vec3(0.07,0.07,0.31)*s, vec3(0.15,0.075,0.29)*s, 0.02*s), lin(vec3(0.45,0.25,0.1))));
-  r = smU(r, vec4(sdEll(eq - vec3(0.2,-0.04,0.25)*s, vec3(0.06,0.035,0.03)*s), lin(vec3(1.0,0.5,0.4))), 0.02);
-  r = U(r, vec4(sdCap(q, vec3(-0.06,-0.08,0.31)*s, vec3(0.06,-0.08,0.31)*s, 0.02*s), lin(vec3(0.45,0.25,0.1))));
+  r.x += lumpB(q + 7.0, uSunFrame)*0.8;
   return r;
 }
 
@@ -256,13 +252,14 @@ vec4 bee(vec3 p){
 }
 
 bool gFull = false;   // true: ignora o volume envolvente externo (AO)
-bool gShadow = false; // true: sol e abelha não fazem sombra
+bool gShadow = false; // true: sol e abelha não fazem sombra nem AO
 vec4 map(vec3 p){
   // cenário: chão + fundo curvo (ciclorama de papel)
   vec4 r = smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
 
   // céu: nuvem, chuva, sol, abelha, fruta (cada um com esfera envolvente e calombos de massinha)
-  if (uCloud.w > 0.01){
+  // nuvem só faz sombra enquanto chove (estacionada no canto, a sombra no fundo vira um borrão)
+  if (uCloud.w > 0.01 && !(gShadow && uRain < 0.05)){
     float d = length(p - uCloud.xyz) - 0.85*uCloud.w;
     if (d < 0.1){ vec4 c = cloud(p); c.x += lumpf(p)*0.8; r = U(r, c); } else r = U(r, PX(d));
     if (uRain > 0.01) r = U(r, rain(p));
@@ -270,7 +267,7 @@ vec4 map(vec3 p){
   vec3 sp = SUN - vec3(0, uExtra.y, 0);
   if (uSun > 0.01 && !gShadow){
     float d = length(p - sp) - 0.75;
-    if (d < 0.1){ vec4 c = sun(p, sp); c.x += lumpf(p)*0.8; r = U(r, c); } else r = U(r, PX(d));
+    if (d < 0.1) r = U(r, sun(p, sp)); else r = U(r, PX(d));
   }
   if (uBee.w > 0.01 && !gShadow){
     float d = length(p - uBee.xyz) - 0.17*uBee.w;
@@ -334,9 +331,9 @@ float shadow(vec3 ro, vec3 rd){
   return clamp(res, 0., 1.);
 }
 float ao(vec3 p, vec3 n){
-  float o = 0.0, s = 1.0; gFull = true;
+  float o = 0.0, s = 1.0; gFull = true; gShadow = true;   // sol e abelha também não escurecem o fundo
   for (int i=1; i<=5; i++){ float h = 0.03*float(i)*float(i); vec4 m = map(p+n*h); o += (h - (m.y < 0.0 ? h : m.x))*s; s *= 0.75; }
-  gFull = false;
+  gFull = false; gShadow = false;
   return clamp(1.0 - 1.6*o, 0., 1.);
 }
 

@@ -24,7 +24,7 @@ if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgram
 gl.useProgram(prog);
 gl.bindVertexArray(gl.createVertexArray());
 const U = {};
-for (const n of ['uRes', 'uTime', 'uFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
+for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
   'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra'])
   U[n] = gl.getUniformLocation(prog, n);
 
@@ -229,7 +229,7 @@ function step(dt, now) {
 function draw(now) {
   const f = (n, ...v) => gl[`uniform${v.length}f`](U[n], ...v);
   f('uRes', canvas.width, canvas.height);
-  f('uTime', now); f('uFrame', boilFrame); f('uBlink', blink.v); f('uPastel', PASTEL);
+  f('uTime', now); f('uFrame', boilFrame); f('uSunFrame', Math.floor(now * BOIL_FPS)); f('uBlink', blink.v); f('uPastel', PASTEL);
   f('uSquash', Math.max(-0.3, Math.min(0.3, A.plant.vel * 0.06)));
   f('uRain', A.rain.v); f('uSun', Math.max(0, A.sun.v)); f('uNight', A.night.v);
   f('uPlant', Math.max(0, A.plant.v), A.wilt.v, A.wet.v, A.dry.v);
