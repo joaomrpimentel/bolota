@@ -5,7 +5,7 @@ const Q = new URLSearchParams(location.search);
 const PASTEL = Q.get('pastel') === '1' ? 1 : 0;
 const SCALE = Q.get('q') === 'hi' ? 1 : 0.75;     // resolução interna
 const BOIL_FPS = 8;                               // textura troca de "desenho" 8x/s, só enquanto algo anima
-const GAME_NAME = 'Brota';
+const GAME_NAME = 'Bolota';
 
 const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
@@ -143,7 +143,6 @@ function reset() {
   ACTS = makeActs(B, world);
   busyUntil = 0; ended = false; beeMode = null; fruit = null; emos = []; emitters = [];
   $('end').hidden = true;
-  $('cap').innerHTML = '';
   renderBar();
 }
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -158,7 +157,7 @@ function place(item) {
   const [ns, events] = Rules.apply(S, item);
   S = ns;
   arrive(item);
-  later(DELAY[item], () => { syncTargets(events); caption(events); });
+  later(DELAY[item], () => syncTargets(events));
   busyUntil = nowMsG + DELAY[item] + 600;
   renderBar();
   if (S.placed.length === Rules.ITEMS.length) later(DELAY[item] + 400, () => whenIdle(finish));
@@ -257,17 +256,6 @@ function renderBar() {
     bar.appendChild(b);
   }
 }
-function caption(events) {
-  const cap = document.getElementById('cap');
-  for (const e of events) {
-    const d = document.createElement('div');
-    d.className = 'line ' + e.kind;
-    d.textContent = I18N.event(e.text);
-    cap.appendChild(d);
-    setTimeout(() => d.classList.add('out'), 3800);
-    setTimeout(() => d.remove(), 4500);
-  }
-}
 // ---------- menu, ajuda, finais, idioma ----------
 function applyTexts() {
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = I18N.t(el.dataset.t); });
@@ -278,9 +266,12 @@ function applyTexts() {
   soundLabels();
   if (S) renderBar();
 }
+const SPK = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>';
 function soundLabels() {
-  const t = Sfx.muted ? I18N.t('soundOff') : I18N.t('soundOn');
-  $('soundBtn').textContent = t; $('mute').textContent = t;
+  $('soundBtn').textContent = Sfx.muted ? I18N.t('soundOff') : I18N.t('soundOn');
+  $('tSound').innerHTML = `<svg viewBox="0 0 24 24">${SPK}${Sfx.muted ? '<path d="M16 9.5l5 5M21 9.5l-5 5"/>' : '<path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>'}</svg>`;
+  $('tLang').textContent = I18N.lang === 'pt' ? 'PT' : 'EN';
+  for (const id of ['tRestart', 'tMenu', 'tHelp', 'tSound', 'tLang', 'tEnds']) { $(id).title = I18N.t(id); $(id).setAttribute('aria-label', I18N.t(id)); }
 }
 function toggleSound() { Sfx.unlock(); Sfx.toggleMute(); soundLabels(); }
 function showPanel(id, on) { $(id).hidden = !on; if (on) sfx('pop'); }
@@ -307,11 +298,15 @@ function startGame() {
 }
 $('playBtn').onclick = () => { sfx('click'); startGame(); };
 $('helpBtn').onclick = openHelp;
-$('help-btn').onclick = openHelp;
+$('tHelp').onclick = openHelp;
+$('tEnds').onclick = openGallery;
+$('tRestart').onclick = () => { sfx('click'); startGame(); };
+$('tMenu').onclick = () => { sfx('click'); toMenu(); };
+$('tSound').onclick = toggleSound;
+$('tLang').onclick = () => { I18N.set(I18N.lang === 'pt' ? 'en' : 'pt'); applyTexts(); sfx('click'); };
 $('galBtn').onclick = openGallery;
 $('langBtn').onclick = () => { I18N.set(I18N.lang === 'pt' ? 'en' : 'pt'); applyTexts(); sfx('click'); };
 $('soundBtn').onclick = toggleSound;
-$('mute').onclick = toggleSound;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { b.closest('.panel').hidden = true; sfx('click'); });
 $('again').onclick = () => { sfx('click'); startGame(); };
 $('toMenu').onclick = () => { sfx('click'); toMenu(); };
@@ -399,7 +394,7 @@ function draw(now) {
   f('uFruit', ...fruitU);
   f('uExtra', Math.max(-0.02, A.seedY.v), A.sunY.v, A.rain.v * (0.5 + 0.5 * Math.sin(now * 9)), 0);
   emoteUniforms();
-  f('uIcon', 0); f('uCam', 0, 3.0, 5.7); f('uTa', 0, 1.45, 0); f('uFocal', 2.35);
+  f('uIcon', 0); f('uCam', 0, 2.85, 5.9); f('uTa', 0, 1.25, 0); f('uFocal', 2.25);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
