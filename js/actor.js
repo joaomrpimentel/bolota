@@ -159,7 +159,7 @@ function makeActs(B, world) {
       go(SPOT.eat), face(world.PLANT), hold(0.15, { sq: -0.25, fwd: 0.2 }),
       hold(0.12, { armL: 1, armR: 1, mouth: 0.5, fwd: 0.35, sq: 0.1 }), emo('notes', 1.5),
       wiggle(1.6, t => { B.S.armL.set(0.75 + 0.3 * Math.sin(t * 18)); B.S.armR.set(0.75 + 0.3 * Math.sin(t * 18 + 2)); if (Math.random() < 0.12) sfx('plink'); }),
-      call(() => world.splash(null)), hold(0.2, { fwd: 0, mouth: 0.3 }), joy(), faceCam(),
+      hold(0.2, { fwd: 0, mouth: 0.3 }), joy(), faceCam(),
     ],
     come: () => [
       go(SPOT.eat, 1.4), face(world.PLANT), emo('?'), hold(0.6, { sur: 0.8, mouth: 0.3 }),
