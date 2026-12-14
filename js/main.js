@@ -27,6 +27,7 @@ const U = {};
 for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
   'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal'])
   U[n] = gl.getUniformLocation(prog, n);
+U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
 
 // ---------- posições da cena (iguais às do shader) ----------
 const PLANT = [0.12, 1.03, -0.4];
@@ -42,8 +43,73 @@ const world = {
   PLANT, WORM,
   eatSeed() { A.plant.snap(0); A.seedY.snap(0); },
   dropFruit(b) { fruit = { t0: nowMsG, from: FRUIT_START, to: [b.pos[0], b.pos[1] + 0.02, b.pos[2] + 0.12] }; },
-  splash() {},
+  emote(kind, arg) { emote(kind, arg); },
 };
+
+// ---------- expressões de massinha (balões, Zzz, notas, suor, brilhos) ----------
+const KIND = { '!': 1, '?': 2, heart: 3, dots: 4, z: 5, note: 6, drop: 7, spark: 8 };
+let emos = [], emitters = [];
+const head = () => {
+  const sc = 1 + 0.45 * B.M.bloat.v - 0.3 * B.M.scared.v;
+  return [B.pos[0], B.pos[1] + B.hop + (0.27 - 0.3 * B.M.melt.v) * sc, B.pos[2]];
+};
+function spawn(kind, o = {}) {
+  emos.push({ kind, t0: nowMsG / 1000, life: 1.4, bubble: false, scale: new Anim(0, 320, 13), rot: 0, ...o });
+  if (emos.length > 6) emos.shift();
+}
+function emote(kind, arg) {
+  const h = head();
+  if (kind === '!' || kind === '?' || kind === 'heart' || kind === 'dots') {
+    emos = emos.filter(e => !e.bubble);                          // um balão por vez
+    spawn(kind, { bubble: true, life: kind === 'dots' ? 1.8 : 1.3, size: 0.95 });
+  } else if (kind === 'notes') emitters.push({ kind: 'note', every: 0.38, until: nowMsG / 1000 + (arg || 1.5), next: 0 });
+  else if (kind === 'sweat') for (const sgn of [-1, 1]) spawn('drop', { life: 0.75, size: 0.8, p0: h, v: [sgn * 0.7, 0.9, 0.1], g: 3.2, rot: -sgn * 0.6 });
+  else if (kind === 'spark') for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + Math.random();
+    spawn('spark', { life: 0.7, size: 0.8, p0: [h[0] + Math.cos(a) * 0.35, h[1] + 0.1 + Math.sin(a) * 0.2, h[2] + 0.1], delay: i * 0.12, spin: 4 });
+  }
+}
+function updateEmotes(dt, now) {
+  const h = head();
+  // emissores contínuos: notas na dança, Zzz dormindo, suor com medo/derretida, ? correndo à noite
+  for (const em of emitters) if (now >= em.next && now < em.until) {
+    em.next = now + em.every;
+    spawn('note', { life: 1.3, size: 0.95, p0: [h[0] + (Math.random() - 0.5) * 0.3, h[1] + 0.1, h[2] + 0.1], v: [0.15 * (Math.random() - 0.5), 0.55, 0], sway: 1 });
+  }
+  emitters = emitters.filter(em => now < em.until);
+  const auto = (key, every, fn) => { if (now >= (updateEmotes[key] || 0)) { updateEmotes[key] = now + every; fn(); } };
+  if (B.present > 0.5 && B.M.sleep.t > 0.5)
+    auto('z', 0.95, () => spawn('z', { life: 2.3, size: 0.85, p0: [h[0] + 0.12, h[1] + 0.12, h[2] + 0.05], v: [0.12, 0.33, 0], sway: 1, grow: 0.7 }));
+  if (B.present > 0.5 && (B.tremble > 0 || B.M.melt.t > 0.5)) auto('sw', 1.7, () => emote('sweat'));
+  if (B.chase) auto('q', 2.4, () => emote(Math.random() < 0.5 ? '?' : '!'));
+
+  for (const e of emos) {
+    const t = now - e.t0 - (e.delay || 0);
+    if (t < 0) continue;
+    const ending = t > e.life - 0.22;
+    e.scale.set(ending ? 0 : (e.size || 1) * (1 + (e.grow || 0) * t / e.life));
+    e.scale.spring(dt);
+    if (e.bubble) {
+      e.pos = [h[0] + 0.27, h[1] + 0.33, h[2] + 0.05];
+      e.rot = 0.12 * Math.sin(t * 6) * Math.exp(-t * 2);          // balança ao entrar
+    } else {
+      const v = e.v || [0, 0, 0], g = e.g || 0;
+      e.pos = [e.p0[0] + v[0] * t + (e.sway ? 0.06 * Math.sin(t * 5) : 0), e.p0[1] + v[1] * t - 0.5 * g * t * t, e.p0[2] + v[2] * t];
+      if (e.spin) e.rot = t * e.spin;
+      else if (e.sway) e.rot = 0.25 * Math.sin(t * 4);
+    }
+  }
+  emos = emos.filter(e => now - e.t0 - (e.delay || 0) < e.life + 0.3);
+}
+function emoteUniforms() {
+  const a = new Float32Array(24), k = new Float32Array(24);
+  emos.slice(-6).forEach((e, i) => {
+    if (!e.pos) return;
+    a.set([...e.pos, Math.max(0, e.scale.v)], i * 4);
+    k.set([KIND[e.kind], e.rot, e.bubble ? 1 : 0, 0], i * 4);
+  });
+  gl.uniform4fv(U.uEmo, a); gl.uniform4fv(U.uEmoK, k);
+}
 
 const vec = (a) => a.map(x => new Anim(x));
 function freshAnims() {
@@ -65,7 +131,7 @@ function reset() {
   freshAnims();
   B = new Actor();
   ACTS = makeActs(B, world);
-  busyUntil = 0; ended = false; beeMode = null; fruit = null;
+  busyUntil = 0; ended = false; beeMode = null; fruit = null; emos = []; emitters = [];
   document.getElementById('end').hidden = true;
   document.getElementById('cap').innerHTML = '';
   renderBar();
@@ -214,6 +280,7 @@ function step(dt, now) {
   A.cloudP.forEach(a => a.ease(dt, 1.6));
   A.fly.forEach(a => a.ease(dt, 1.0));
   B.update(dt, now);
+  updateEmotes(dt, now);
 
   // fruta caindo da árvore até a boca da Bolota
   if (fruit) {
@@ -240,7 +307,7 @@ function step(dt, now) {
   if (blink.v === 0 && now > blink.end) blink.v = 1;
 
   const animating = B.animating || [A.plant, A.seedY, A.stoneY, A.wilt, A.dry, A.worm, A.cloud, A.sunY].some(a => a.busy);
-  if (animating) { boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; sfx('frame'); } }
+  if (animating) { boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; } }
   // ronco enquanto a Bolota dorme
   Sfx.loop('snore', B.present > 0.5 && B.M.sleep.t > 0.5);
 }
@@ -263,6 +330,7 @@ function draw(now) {
   f('uFly', A.fly[0].v, A.fly[1].v, A.fly[2].v, A.fly[3].v);
   f('uFruit', ...fruitU);
   f('uExtra', Math.max(-0.02, A.seedY.v), A.sunY.v, A.rain.v * (0.5 + 0.5 * Math.sin(now * 9)), 0);
+  emoteUniforms();
   f('uIcon', 0); f('uCam', 0, 3.0, 5.7); f('uTa', 0, 1.45, 0); f('uFocal', 2.35);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -293,6 +361,7 @@ function renderIcons() {
     f('uSquash', 0); f('uRain', 0); f('uSun', 0); f('uNight', 0); f('uPlant', 0, 0, 0, 0); f('uStone', 0, 0);
     f('uBol', 0, 0, 0, 0); f('uBolS', 0, 0, 0, 0); f('uBolA', 0, 0, 0, 0); f('uBolB', 0, 0, 0, 0); f('uWorm', 0);
     f('uCloud', 0, 0, 0, 0); f('uBee', 0, 0, 0, 0); f('uFly', 0, 0, 0, 1); f('uFruit', 0, 0, 0, 0); f('uExtra', 0, 0, 0, 0);
+    gl.uniform4fv(U.uEmo, new Float32Array(24)); gl.uniform4fv(U.uEmoK, new Float32Array(24));
     sp.set();
     const dir = [0.18, 0.32, 1], l = Math.hypot(...dir);
     f('uIcon', sp.icon || 1); f('uTa', ...sp.t); f('uCam', ...sp.t.map((x, i) => x + dir[i] / l * sp.d)); f('uFocal', 2.0);

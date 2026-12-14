@@ -51,7 +51,8 @@
           if (s.protectedSeed) { s.plant = 2; good('Chove! A semente brota.', 'brota'); }
           else { s.plantDead = 'levada'; bad('A enxurrada leva a semente embora.', 'leva'); }
         } else say('Chove na ilha.', 'chove');
-        if (bolOk(s)) say('Bolota pula nas poças.', 'danca');
+        if (s.bolota && s.bolota.mood === 'bored') { s.bolota.mood = 'ok'; say('A chuva acorda a Bolota, que sai pulando nas poças.', 'danca'); }
+        else if (bolOk(s)) say('Bolota pula nas poças.', 'danca');
         break;
 
       case 'bolota':

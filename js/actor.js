@@ -142,8 +142,9 @@ function makeActs(B, world) {
   const wiggle = (d, fn) => step(d, (u, t) => fn(t, u));
   const chew = n => [Array.from({ length: n }, () => [step(0.11, null, () => { B.pose({ mouth: 0.7, sq: 0.1 }); sfx('chomp'); }),
     hold(0.11, { mouth: 0, sq: -0.12 })]), call(() => sfx('gulp'))];
-  const joy = () => [call(() => sfx('yay')), jump(0.3, 0.42, 1), hold(0.15, { sur: 0, mouth: 0 })];
+  const joy = () => [call(() => { sfx('yay'); world.emote('heart'); }), jump(0.3, 0.42, 1), hold(0.15, { sur: 0, mouth: 0 })];
   const say = (name, ...a) => call(() => sfx(name, ...a));
+  const emo = (k, a) => call(() => world.emote(k, a));
   const shake = (d, amp = 0.3, f = 22) => [wiggle(d, t => B.S.sway.set(amp * Math.sin(t * f))), call(() => B.S.sway.set(0))];
 
   const ACTS = {
@@ -151,24 +152,25 @@ function makeActs(B, world) {
     land: () => [
       call(() => { B.present = 1; B.pos = SPOT.home.slice(); B.yaw.snap(-0.2); B.S.sq.snap(0.5); B.pose({ armL: 1, armR: 1, sur: 1 }); sfx('slideDown', 0.55); }),
       step(0.55, u => { B.hop = 2.8 * (1 - u * u); }),
-      call(() => { B.hop = 0; B.S.sq.kick(-0.6).set(0); B.pose({ armL: 0, armR: 0 }); sfx('squish', 1.5); sfx('boing', 0.8); }),
+      call(() => { B.hop = 0; B.S.sq.kick(-0.6).set(0); B.pose({ armL: 0, armR: 0 }); sfx('squish', 1.5); sfx('boing', 0.8); world.emote('!'); }),
       wait(0.35), hold(0.25, { sur: 0 }), shake(0.25, 0.12, 18),
     ],
     rega: () => [
       go(SPOT.eat), face(world.PLANT), hold(0.15, { sq: -0.25, fwd: 0.2 }),
-      hold(0.12, { armL: 1, armR: 1, mouth: 0.5, fwd: 0.35, sq: 0.1 }),
+      hold(0.12, { armL: 1, armR: 1, mouth: 0.5, fwd: 0.35, sq: 0.1 }), emo('notes', 1.5),
       wiggle(1.6, t => { B.S.armL.set(0.75 + 0.3 * Math.sin(t * 18)); B.S.armR.set(0.75 + 0.3 * Math.sin(t * 18 + 2)); if (Math.random() < 0.12) sfx('plink'); }),
       call(() => world.splash(null)), hold(0.2, { fwd: 0, mouth: 0.3 }), joy(), faceCam(),
     ],
     come: () => [
-      go(SPOT.eat, 1.4), face(world.PLANT), hold(0.3, { sur: 0.8, mouth: 0.3 }),
+      go(SPOT.eat, 1.4), face(world.PLANT), emo('?'), hold(0.6, { sur: 0.8, mouth: 0.3 }),
       hold(0.22, { fwd: -0.35, sq: -0.2 }),                         // antecipação: inclina pra trás
       step(0.12, null, () => { B.pose({ fwd: 0.65, mouth: 1, sq: 0.25 }); sfx('slideUp', 0.1); }),   // abocanha
       call(() => { world.eatSeed(); B.pose({ mouth: 0, fwd: 0.1 }); B.S.sq.kick(-0.35).set(0); sfx('chomp'); sfx('squish'); }),
       chew(4), hold(0.15, { fwd: 0, sur: 0 }), joy(), faceCam(),
     ],
     danca: () => [
-      say('yay'),
+      call(() => B.pose({ sleep: 0, sq: 0 })), say('gasp'), emo('!'), wait(0.5),
+      say('yay'), emo('notes', 2.5),
       wiggle(2.6, (t) => {
         const ph = (t * 2.4) % 1;
         if (ph < 0.06 && Math.random() < 0.5) sfx('tup');
@@ -181,50 +183,50 @@ function makeActs(B, world) {
       call(() => { B.hop = 0; B.pose({ sway: 0, armL: 0, armR: 0, mouth: 0 }); B.S.sq.kick(-0.3).set(0); }),
     ],
     medo: () => [
-      say('gasp'), hold(0.08, { sur: 1, mouth: 1 }), jump(0.55, 0.5, 1), shake(0.3, 0.25, 30),
+      say('gasp'), emo('!'), hold(0.08, { sur: 1, mouth: 1 }), jump(0.55, 0.5, 1), shake(0.3, 0.25, 30),
       call(() => B.pose({ scared: 1 })), go(SPOT.rock, 2.4, 0.16),
       call(() => { B.tremble = 1; B.pose({ mouth: 0.3, sur: 0.6, yaw: -0.2 }); }),
     ],
     derrete: () => [
-      faceCam(), say('gasp'), hold(0.2, { sur: 1, mouth: 0.8, sleep: 0, sq: 0 }),
+      faceCam(), say('gasp'), emo('!'), hold(0.2, { sur: 1, mouth: 0.8, sleep: 0, sq: 0 }),
       wiggle(0.9, t => { B.S.armL.set(0.5 + 0.5 * Math.sin(t * 25)); B.S.armR.set(0.5 - 0.5 * Math.sin(t * 25)); }),
       call(() => { B.pose({ melt: 1, armL: 0, armR: 0, mouth: 0.4 }); sfx('melt'); }),
       wiggle(2.0, t => B.S.sway.set(0.12 * Math.sin(t * 9) * (1 - t / 2))),
       hold(0.2, { sur: 0.3, mouth: 0 }),
     ],
-    admira: () => [face(world.PLANT), hold(0.2, { sur: 0.6, armL: 1, armR: 1, mouth: 0.5 }), jump(0.15, 0.3, 1), jump(0.15, 0.3, 1), hold(0.2, { sur: 0, mouth: 0 })],
+    admira: () => [face(world.PLANT), emo('spark'), hold(0.2, { sur: 0.6, armL: 1, armR: 1, mouth: 0.5 }), jump(0.15, 0.3, 1), jump(0.15, 0.3, 1), hold(0.2, { sur: 0, mouth: 0 })],
     tedio: () => [
-      call(() => B.yaw.set(-0.9)), wait(0.5), call(() => B.yaw.set(0.6)), wait(0.5), faceCam(),
+      emo('dots'), call(() => B.yaw.set(-0.9)), wait(0.5), call(() => B.yaw.set(0.6)), wait(0.5), faceCam(),
       say('yawn'), hold(0.7, { mouth: 1, sq: 0.25, armL: 1, armR: 1 }),           // bocejo esticado
       hold(0.3, { mouth: 0, sq: 0, armL: 0, armR: 0 }),
       call(() => B.pose({ sleep: 1, sq: -0.15 })),
     ],
     amiga: () => [
-      face(world.WORM), say('gasp'), hold(0.06, { sur: 1, mouth: 1 }), jump(0.35, 0.4, 1), shake(0.35, 0.22, 28),
+      face(world.WORM), say('gasp'), emo('!'), hold(0.06, { sur: 1, mouth: 1 }), jump(0.35, 0.4, 1), shake(0.35, 0.22, 28),
       hold(0.3, { sur: 0.2, mouth: 0.3 }), go(SPOT.friend), face(world.WORM),
-      say('hi'), wiggle(1.2, t => { B.S.armR.set(0.9 + 0.25 * Math.sin(t * 16)); B.mouth.set(0.5); }),
+      say('hi'), emo('heart'), wiggle(1.2, t => { B.S.armR.set(0.9 + 0.25 * Math.sin(t * 16)); B.mouth.set(0.5); }),
       hold(0.2, { armR: 0, mouth: 0 }), faceCam(),
     ],
     sombra: () => [
-      hold(0.2, { sur: 0.4 }), go(SPOT.shade), faceCam(),
+      hold(0.2, { sur: 0.4 }), go(SPOT.shade), faceCam(), emo('notes', 0.8),
       say('squish', 0.7), hold(0.15, { sq: -0.3 }), hold(0.4, { sq: -0.22, fwd: -0.28, armL: 0.55, armR: 0.55, sur: 0 }),
       call(() => B.pose({ sleep: 1 })),
     ],
     fruta: () => [
       call(() => B.pose({ sleep: 0, sur: 0.8, sq: 0, armL: 0, armR: 0 })), hold(0.3, { fwd: -0.35, mouth: 1 }),
-      call(() => { world.dropFruit(B); sfx('slideDown', 0.6); }), wait(0.62),
+      call(() => { world.dropFruit(B); sfx('slideDown', 0.6); world.emote('!'); }), wait(0.62),
       call(() => { B.pose({ mouth: 0, fwd: 0 }); B.S.sq.kick(-0.4).set(0); sfx('chomp'); sfx('squish'); }),
       chew(4), hold(0.1, { sur: 0 }), joy(), faceCam(),
     ],
     pica: () => [
-      wait(0.7), say('zap'), hold(0.06, { sur: 1, mouth: 1, sleep: 0, sq: 0 }), jump(0.6, 0.5, 1), shake(0.25, 0.3, 30),
+      wait(0.7), say('zap'), emo('!'), hold(0.06, { sur: 1, mouth: 1, sleep: 0, sq: 0 }), jump(0.6, 0.5, 1), shake(0.25, 0.3, 30),
       call(() => { B.pose({ bloat: 1, mouth: 0.5 }); sfx('inflate'); }),
       wiggle(1.2, t => B.S.sq.set(0.12 * Math.sin(t * 14))), hold(0.2, { sq: 0, mouth: 0.2, sur: 0.4 }),
     ],
-    insonia: () => [say('gasp'), hold(0.2, { sur: 1, mouth: 0.6, sleep: 0, sq: 0 }), jump(0.3, 0.4, 1), call(() => { B.chase = true; })],
-    acende: () => [say('tada'), hold(0.5, { fwd: -0.3, sur: 0.5, mouth: 0.4, armL: 0.8, armR: 0.8 }), hold(0.3, { fwd: 0, armL: 0, armR: 0, mouth: 0 })],
-    poliniza: () => [hold(0.6, { fwd: -0.25, sur: 0.5 }), hold(0.2, { fwd: 0, sur: 0 })],
-    pedra: () => [say('gasp'), hold(0.05, { sur: 1 }), jump(0.25, 0.35, 1), hold(0.2, { sur: 0 })],
+    insonia: () => [say('gasp'), emo('!'), hold(0.2, { sur: 1, mouth: 0.6, sleep: 0, sq: 0 }), jump(0.3, 0.4, 1), call(() => { B.chase = true; })],
+    acende: () => [say('tada'), emo('spark'), hold(0.5, { fwd: -0.3, sur: 0.5, mouth: 0.4, armL: 0.8, armR: 0.8 }), hold(0.3, { fwd: 0, armL: 0, armR: 0, mouth: 0 })],
+    poliniza: () => [emo('?'), hold(0.6, { fwd: -0.25, sur: 0.5 }), hold(0.2, { fwd: 0, sur: 0 })],
+    pedra: () => [say('gasp'), emo('!'), hold(0.05, { sur: 1 }), jump(0.25, 0.35, 1), hold(0.2, { sur: 0 })],
     noite: () => [hold(0.4, { fwd: -0.2, sur: 0.3 }), hold(0.2, { fwd: 0, sur: 0 })],
     boanoite: () => [
       call(() => B.pose({ sleep: 0, sq: 0, fwd: 0 })), go(SPOT.sleep, 0.8), faceCam(),

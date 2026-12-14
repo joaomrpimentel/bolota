@@ -21,7 +21,9 @@ uniform vec4 uFly;     // xyz centro dos vagalumes, w raio
 uniform vec4 uFruit;   // xyz posição, w raio (fruta caindo)
 uniform vec4 uExtra;
 uniform float uIcon;   // 0 cena; >0 ícone do botão (só o objeto, fundo transparente); 8 = vagalume
-uniform vec3 uCam, uTa; uniform float uFocal;   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
+uniform vec3 uCam, uTa; uniform float uFocal;
+uniform vec4 uEmo[6];  // expressões da Bolota: xyz posição, w escala
+uniform vec4 uEmoK[6]; // x tipo (1 ! · 2 ? · 3 coração · 4 … · 5 Z · 6 nota · 7 gota · 8 brilho), y giro, z balão (0/1)   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
 
 // ---------- ruído ----------
 float h13(vec3 p){ p = fract(p*0.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -253,6 +255,68 @@ vec4 bee(vec3 p){
   return r;
 }
 
+// base da câmera (para as expressões ficarem viradas pra ela)
+vec3 gCR = vec3(1,0,0), gCU = vec3(0,1,0), gCF = vec3(0,0,1);
+
+// símbolos de massinha: "cobrinhas" roladas no plano xy, viradas pra câmera
+vec4 glyph(vec3 q, float k){
+  float d = 1e5; vec3 c = vec3(1);
+  if (k < 1.5){                                                   // !
+    d = min(sdCone(q, vec3(0,0.02,0), vec3(0,0.14,0), 0.026, 0.04), length(q - vec3(0,-0.065,0)) - 0.036);
+    c = lin(vec3(0.93,0.3,0.22));
+  } else if (k < 2.5){                                            // ?
+    d = sdCap(q, vec3(-0.055,0.075,0), vec3(-0.035,0.12,0), 0.028);
+    d = min(d, sdCap(q, vec3(-0.035,0.12,0), vec3(0.02,0.135,0), 0.028));
+    d = min(d, sdCap(q, vec3(0.02,0.135,0), vec3(0.058,0.1,0), 0.028));
+    d = min(d, sdCap(q, vec3(0.058,0.1,0), vec3(0.03,0.055,0), 0.028));
+    d = min(d, sdCap(q, vec3(0.03,0.055,0), vec3(0.0,0.02,0), 0.028));
+    d = min(d, length(q - vec3(0,-0.065,0)) - 0.034);
+    c = lin(vec3(0.3,0.5,0.92));
+  } else if (k < 3.5){                                            // coração
+    vec3 h = q; h.x = abs(h.x);
+    d = length(h - vec3(0.048,0.035,0)) - 0.058;
+    d = min(d, sdCone(h, vec3(0.04,0.02,0), vec3(0,-0.085,0), 0.05, 0.012));
+    c = lin(vec3(0.95,0.3,0.42));
+  } else if (k < 4.5){                                            // …
+    vec3 h = q; h.x = abs(h.x);
+    d = min(length(q) - 0.026, length(h - vec3(0.065,0,0)) - 0.026);
+    c = lin(vec3(0.35,0.3,0.32));
+  } else if (k < 5.5){                                            // Z
+    d = sdCap(q, vec3(-0.055,0.06,0), vec3(0.055,0.06,0), 0.024);
+    d = min(d, sdCap(q, vec3(0.055,0.06,0), vec3(-0.055,-0.06,0), 0.024));
+    d = min(d, sdCap(q, vec3(-0.055,-0.06,0), vec3(0.055,-0.06,0), 0.024));
+    c = lin(vec3(0.62,0.72,0.98));
+  } else if (k < 6.5){                                            // nota musical
+    vec3 h = q - vec3(-0.03,-0.06,0); h.xy = rot(0.45)*h.xy;
+    d = sdEll(h, vec3(0.048,0.034,0.034));
+    d = min(d, sdCap(q, vec3(0.012,-0.055,0), vec3(0.012,0.09,0), 0.015));
+    d = min(d, sdCap(q, vec3(0.012,0.09,0), vec3(0.065,0.045,0), 0.016));
+    c = lin(vec3(0.55,0.4,0.9));
+  } else if (k < 7.5){                                            // gota de suor
+    d = sdCone(q, vec3(0,-0.03,0), vec3(0,0.07,0), 0.05, 0.006);
+    c = lin(vec3(0.5,0.8,0.98));
+  } else {                                                        // brilho
+    vec3 h = abs(q);
+    d = min(sdCone(h, vec3(0), vec3(0.11,0,0), 0.034, 0.004), sdCone(h, vec3(0), vec3(0,0.11,0), 0.034, 0.004));
+    c = lin(vec3(1.0,0.84,0.3));
+  }
+  return vec4(d, c);
+}
+vec4 emote(vec3 p, vec4 e, vec4 k){
+  vec3 dd = p - e.xyz;
+  vec3 q = vec3(dot(dd,gCR), dot(dd,gCU), dot(dd,gCF)) / e.w;
+  q.xy = rot(k.y) * q.xy;
+  vec4 r;
+  if (k.z > 0.5){                                                 // balão com rabinho
+    r = vec4(sdEll(q, vec3(0.2,0.175,0.075)), lin(vec3(1.0,0.96,0.88)));
+    r = smU(r, vec4(sdCone(q, vec3(-0.08,-0.12,0), vec3(-0.17,-0.25,-0.01), 0.055, 0.014), lin(vec3(1.0,0.96,0.88))), 0.04);
+    r = U(r, glyph((q - vec3(0,0.005,0.068))*vec3(1,1,1.6), k.x));
+  } else r = glyph(q, k.x);
+  r.x *= e.w;
+  return r;
+}
+
+bool gNoCloud = false; // true: ponto no chão/fundo do cenário, a nuvem não sombreia ali
 bool gFull = false;   // true: ignora o volume envolvente externo (AO)
 bool gShadow = false; // true: sol e abelha não fazem sombra nem AO
 vec4 map(vec3 p){
@@ -270,7 +334,7 @@ vec4 map(vec3 p){
 
   // céu: nuvem, chuva, sol, abelha, fruta (cada um com esfera envolvente e calombos de massinha)
   // nuvem só faz sombra enquanto chove (estacionada no canto, a sombra no fundo vira um borrão)
-  if (uCloud.w > 0.01 && !(gShadow && uRain < 0.05)){
+  if (uCloud.w > 0.01 && !(gShadow && (uRain < 0.05 || gNoCloud))){
     float d = length(p - uCloud.xyz) - 0.85*uCloud.w;
     if (d < 0.1){ vec4 c = cloud(p); c.x += lumpf(p)*0.8; r = U(r, c); } else r = U(r, PX(d));
     if (uRain > 0.01) r = U(r, rain(p));
@@ -283,6 +347,11 @@ vec4 map(vec3 p){
   if (uBee.w > 0.01 && !gShadow){
     float d = length(p - uBee.xyz) - 0.17*uBee.w;
     if (d < 0.1){ vec4 c = bee(p); c.x += lumpS(p)*0.6; r = U(r, c); } else r = U(r, PX(d));
+  }
+  if (!gShadow) for (int i=0; i<6; i++){                         // expressões (sem sombra nem AO)
+    if (uEmo[i].w < 0.002) continue;
+    float d = length(p - uEmo[i].xyz) - 0.32*uEmo[i].w;
+    if (d < 0.1){ vec4 c = emote(p, uEmo[i], uEmoK[i]); c.x += lumpS(p*1.7)*0.35*uEmo[i].w; r = U(r, c); } else r = U(r, PX(d));
   }
   if (uFruit.w > 0.005){
     float d = length(p - uFruit.xyz) - uFruit.w - 0.05;
@@ -353,6 +422,7 @@ void main(){
   vec2 uv = (2.0*gl_FragCoord.xy - uRes) / (uIcon > 0.5 ? uRes.y : min(uRes.y, uRes.x/1.7));
   vec3 ro = uCam, ta = uTa;
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
+  gCF = -ww; gCR = normalize(cross(vec3(0,1,0), gCF)); gCU = cross(gCF, gCR);
   vec3 rd = normalize(uv.x*uu + uv.y*vv + uFocal*ww);
 
   float t = 0.0; vec4 m = vec4(0);
@@ -367,7 +437,9 @@ void main(){
   float night = uNight;
   vec3 L = normalize(mix(vec3(-0.65, 0.95, 0.55), vec3(0.5, 0.9, 0.3), night));
   float dif = clamp((dot(n,L) + 0.3)/1.3, 0., 1.);
+  gNoCloud = p.y < 0.35 || p.z < -1.7;
   float sh = shadow(p + n*0.01, L);
+  gNoCloud = false;
   float occ = ao(p, n);
   float sky = 0.5 + 0.5*n.y;
   float bounce = clamp(0.5 - 0.5*n.y, 0., 1.);
