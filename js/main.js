@@ -40,8 +40,8 @@ vec4 U(vec4 a, vec4 b){ return b.x < a.x ? b : a; }
 vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
 
 // ---------- cena ----------
-const vec3 PLANT = vec3(0.28, 0.97, 0.12);
-const vec3 CRIT  = vec3(-0.55, 1.13, 0.28);
+const vec3 PLANT = vec3(0.35, 1.03, 0.15);
+const vec3 CRIT  = vec3(-0.75, 1.25, 0.4);
 
 vec4 plant(vec3 p){
   float g = uGrow;
@@ -115,19 +115,19 @@ vec4 map(vec3 p){
 
   // calombos de massinha que "fervem" em ciclo de 3 desenhos, como stop-motion
   float boil = mod(uFrame, 3.0);
-  vec3 bp = p*5.0 + vec3(boil*1.7, boil*0.9, 0);
-  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*3.1)-0.5)*0.008;
+  vec3 bp = p*5.0 + vec3(boil*0.12, boil*0.07, 0);           // deslocamento pequeno: tremor sutil
+  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*0.2)-0.5)*0.008;
 
   // ilha
   vec3 soil = lin(vec3(0.6,0.36,0.22));
-  vec4 isl = vec4(sdEll(p - vec3(0,0.45,0), vec3(1.3,0.5,1.1)), soil);
-  isl = smU(isl, vec4(sdEll(p - vec3(0.1,0.18,0.05), vec3(0.85,0.32,0.75)), lin(vec3(0.52,0.3,0.18))), 0.25);
-  vec4 grass = vec4(sdEll(p - vec3(0,0.79,0), vec3(1.3,0.21,1.12)), lin(vec3(0.47,0.74,0.32)));
+  vec4 isl = vec4(sdEll(p - vec3(0,0.47,0), vec3(1.8,0.55,1.5)), soil);
+  isl = smU(isl, vec4(sdEll(p - vec3(0.1,0.18,0.05), vec3(1.2,0.35,1.0)), lin(vec3(0.52,0.3,0.18))), 0.3);
+  vec4 grass = vec4(sdEll(p - vec3(0,0.85,0), vec3(1.8,0.22,1.52)), lin(vec3(0.47,0.74,0.32)));
   isl = smU(isl, grass, 0.06);
   // pedra + pedrinha
   vec3 stone = lin(vec3(0.6,0.62,0.68));
-  isl = smU(isl, vec4(sdEll(p - vec3(0.8,0.96,-0.4), vec3(0.22,0.15,0.18)), stone), 0.05);
-  isl = smU(isl, vec4(sdEll(p - vec3(1.0,0.93,-0.12), vec3(0.09,0.06,0.08)), stone), 0.04);
+  isl = smU(isl, vec4(sdEll(p - vec3(1.15,1.02,-0.55), vec3(0.22,0.15,0.18)), stone), 0.05);
+  isl = smU(isl, vec4(sdEll(p - vec3(1.38,0.99,-0.25), vec3(0.09,0.06,0.08)), stone), 0.04);
 
   vec4 obj = smU(isl, plant(p), 0.04);
   obj = U(obj, critter(p));
@@ -158,8 +158,8 @@ float ao(vec3 p, vec3 n){
 void main(){
   vec2 uv = (2.0*gl_FragCoord.xy - uRes) / uRes.y;
   // câmera fixa, com um tremidinho de stop-motion por quadro
-  vec3 jit = (vec3(h13(vec3(uFrame,1,2)), h13(vec3(uFrame,3,4)), 0.0) - 0.5) * 0.006;
-  vec3 ro = vec3(0.0, 2.5, 4.7) + jit, ta = vec3(0.05, 1.0, 0.0);
+  vec3 jit = (vec3(h13(vec3(uFrame,1,2)), h13(vec3(uFrame,3,4)), 0.0) - 0.5) * 0.0015;
+  vec3 ro = vec3(0.0, 2.7, 5.0) + jit, ta = vec3(0.0, 0.95, 0.0);
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
   vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.6*ww);
 
