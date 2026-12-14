@@ -189,8 +189,9 @@ function syncTargets(events) {
   A.dry.set(S.cracked ? 1 : 0);
   A.sun.set(S.sun && !S.night ? 1 : 0);
   A.night.set(S.night ? 1 : 0);
-  if (S.worm === 'gone') { A.worm.set(1.15); later(700, () => { A.worm.set(0); sfx('slideDown', 0.3); }); }   // espia e some
-  else A.worm.set(S.worm ? 1 : 0);
+  // espia e some só no evento em que ela vai embora; depois fica escondida
+  if (acts.includes('some')) { A.worm.set(1.15); later(700, () => { A.worm.set(0); sfx('slideDown', 0.3); }); }
+  else A.worm.set(S.worm === 'here' || S.worm === 'friend' ? 1 : 0);
   if (S.bee === 'pollinated') beeMode = 'orbit';
   else if (S.bee === 'gone' && beeMode === 'arrive') {
     beeMode = S.bolota && S.bolota.mood === 'bloated' ? 'sting' : 'away'; beeT0 = nowMsG;
