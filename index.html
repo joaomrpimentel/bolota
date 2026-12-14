@@ -13,9 +13,11 @@
     justify-content: center; flex-wrap: wrap; padding: 0 12px;
   }
   .item {
-    font: inherit; color: #5a4a3c; background: #fff6e8; border: 0; border-radius: 999px;
-    padding: 8px 16px; box-shadow: 0 3px 0 #d9c7ad; cursor: pointer; transition: transform .12s, opacity .3s;
+    font: inherit; font-size: 13px; color: #5a4a3c; background: #fff6e8; border: 0; border-radius: 50%;
+    width: 76px; height: 76px; padding: 0; box-shadow: 0 3px 0 #d9c7ad; cursor: pointer; transition: transform .12s, opacity .3s;
+    display: flex; align-items: center; justify-content: center;
   }
+  .item img { width: 64px; height: 64px; display: block; }
   .item:hover:not(:disabled) { transform: translateY(-2px); }
   .item:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #d9c7ad; }
   .item:disabled { opacity: .35; cursor: default; }
@@ -37,15 +39,17 @@
   #endInfo { opacity: .8; margin-bottom: 16px; }
   #again { font: inherit; background: #8fc36a; color: #fff; border: 0; border-radius: 999px; padding: 9px 22px;
            box-shadow: 0 3px 0 #5f9441; cursor: pointer; }
-  #hint { position: fixed; right: 14px; bottom: 6px; font-size: 12px; opacity: .55; }
+  #hint { position: fixed; right: 14px; bottom: 6px; font-size: 12px; opacity: .6; }
+  #mute { font: inherit; background: none; border: 0; color: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="cap"></div>
 <div id="bar"></div>
-<div id="hint">R reinicia</div>
+<div id="hint"><button id="mute">som: sim</button> · R reinicia · M som</div>
 <div id="end" hidden><div class="card"><div id="endName"></div><div id="endInfo"></div><button id="again">de novo</button></div></div>
+<script src="js/sfx.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/shader.js"></script>
 <script src="js/actor.js"></script>

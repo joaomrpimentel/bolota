@@ -25,7 +25,7 @@ gl.useProgram(prog);
 gl.bindVertexArray(gl.createVertexArray());
 const U = {};
 for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
-  'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra'])
+  'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal'])
   U[n] = gl.getUniformLocation(prog, n);
 
 // ---------- posições da cena (iguais às do shader) ----------
@@ -56,7 +56,9 @@ function freshAnims() {
   };
 }
 
+
 function reset() {
+  if (window.Sfx) Sfx.stopAll();
   for (const t of timers) clearTimeout(t);
   timers = [];
   S = Rules.initial();
@@ -91,22 +93,23 @@ function whenIdle(fn) { if (B.busy && !B.chase) later(200, () => whenIdle(fn)); 
 // a chegada do próprio item (imediata), com "boing"
 function arrive(item) {
   switch (item) {
-    case 'pedra': A.stone.snap(1); A.stoneY.snap(2.6).set(0); break;
-    case 'semente': A.plant.set(Math.max(A.plant.t, 1)); A.seedY.snap(1.6).set(0); break;
+    case 'pedra': A.stone.snap(1); A.stoneY.snap(2.6).set(0); sfx('slideDown', 0.2); later(170, () => { sfx('thud'); sfx('squish'); }); break;
+    case 'semente': A.plant.set(Math.max(A.plant.t, 1)); A.seedY.snap(1.6).set(0); sfx('pop'); later(150, () => sfx('boing', 1.6)); break;
     case 'bolota': B.clear(); B.play(ACTS.land()); break;
     case 'nuvem': {
       const y = S.plant >= 4 ? 3.55 : 3.2;
       A.cloudP[0].snap(-3.4); A.cloudP[1].snap(y); A.cloudP[2].snap(PLANT[2]);
       A.cloudP[0].set(PLANT[0]);
       A.cloud.snap(0.6).set(1);
-      later(700, () => A.rain.set(1));
-      later(3100, () => { A.rain.set(0); CLOUD_PARK.forEach((x, i) => A.cloudP[i].set(x)); A.cloud.set(0.75); });
+      sfx('whoosh');
+      later(700, () => { A.rain.set(1); Sfx.loop('rain', true); });
+      later(3100, () => { A.rain.set(0); Sfx.loop('rain', false); CLOUD_PARK.forEach((x, i) => A.cloudP[i].set(x)); A.cloud.set(0.75); });
       break;
     }
-    case 'minhoca': A.worm.set(1); break;
-    case 'sol': A.sun.snap(1); A.sunY.snap(2.8).set(0); break;
-    case 'abelha': A.bee.set(1); [3.2, 2.6, 1.2].forEach((x, i) => A.beeP[i].snap(x)); beeMode = 'arrive'; beeT0 = nowMsG; break;
-    case 'vagalume': A.night.set(1); break;
+    case 'minhoca': A.worm.set(1); sfx('pop'); sfx('boing', 1.3); break;
+    case 'sol': A.sun.snap(1); A.sunY.snap(2.8).set(0); sfx('sunrise'); Sfx.loop('night', false); break;
+    case 'abelha': sfx('buzz', 2.2); A.bee.set(1); [3.2, 2.6, 1.2].forEach((x, i) => A.beeP[i].snap(x)); beeMode = 'arrive'; beeT0 = nowMsG; break;
+    case 'vagalume': A.night.set(1); sfx('whoosh'); Sfx.loop('night', true); break;
   }
 }
 
@@ -120,7 +123,7 @@ function syncTargets(events) {
   A.dry.set(S.cracked ? 1 : 0);
   A.sun.set(S.sun && !S.night ? 1 : 0);
   A.night.set(S.night ? 1 : 0);
-  if (S.worm === 'gone') { A.worm.set(1.15); later(700, () => A.worm.set(0)); }   // espia e some
+  if (S.worm === 'gone') { A.worm.set(1.15); later(700, () => { A.worm.set(0); sfx('slideDown', 0.3); }); }   // espia e some
   else A.worm.set(S.worm ? 1 : 0);
   if (S.bee === 'pollinated') beeMode = 'orbit';
   else if (S.bee === 'gone' && beeMode === 'arrive') {
@@ -128,6 +131,10 @@ function syncTargets(events) {
   }
   const tree = S.plant >= 4 && !S.plantDead;
   (tree ? [PLANT[0], PLANT[1] + 1.65, PLANT[2], 0.85] : [0, 1.7, 0, 1.4]).forEach((x, i) => A.fly[i].set(x));
+  // sons dos acontecimentos que não são da Bolota
+  const SND = { brota: 'grow', afofa: 'grow', arvore: 'grow', poliniza: 'tada', esmaga: 'squish', leva: 'whoosh',
+    racha: 'thud', murcha: 'slideDown', afunda: 'squish', seca: 'thud', encosta: 'tup', some: 'pop', vai: 'buzz' };
+  for (const a of acts) if (SND[a]) sfx(SND[a]);
   if (S.bolota) for (const a of acts) if (ACTS[a]) B.play(ACTS[a]());
 }
 
@@ -135,6 +142,7 @@ function finish() {
   const id = Rules.ending(S);
   ended = true;
   if (id === 'boa-noite') B.play(ACTS.boanoite());
+  later(id === 'boa-noite' ? 3000 : 200, () => sfx(id === 'boa-noite' ? 'win' : 'sad'));
   let got = [];
   try { got = JSON.parse(localStorage.getItem('brota.endings') || '[]'); } catch { /* sem storage */ }
   if (!got.includes(id)) { got.push(id); try { localStorage.setItem('brota.endings', JSON.stringify(got)); } catch { /* */ } }
@@ -153,10 +161,12 @@ function renderBar() {
   bar.innerHTML = '';
   for (const it of Rules.ITEMS) {
     const b = document.createElement('button');
-    b.textContent = Rules.LABEL[it];
     b.className = 'item';
+    if (ICONS[it]) { const im = new Image(); im.src = ICONS[it]; im.alt = ''; b.appendChild(im); }
+    b.title = Rules.LABEL[it]; b.setAttribute('aria-label', Rules.LABEL[it]);
+    if (!ICONS[it]) b.textContent = Rules.LABEL[it];
     b.disabled = S.placed.includes(it);
-    b.onclick = () => place(it);
+    b.onclick = () => { Sfx.unlock(); if (place(it)) sfx('click'); };
     bar.appendChild(b);
   }
 }
@@ -171,7 +181,14 @@ function caption(events) {
     setTimeout(() => d.remove(), 4500);
   }
 }
-addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') reset(); });
+addEventListener('keydown', e => {
+  Sfx.unlock();
+  if (e.key === 'r' || e.key === 'R') reset();
+  if (e.key === 'm' || e.key === 'M') muteBtn();
+});
+function muteBtn() { const m = Sfx.toggleMute(); document.getElementById('mute').textContent = m ? 'som: não' : 'som: sim'; }
+document.getElementById('mute').onclick = () => { Sfx.unlock(); muteBtn(); };
+addEventListener('pointerdown', () => Sfx.unlock());
 document.getElementById('again').onclick = reset;
 
 // ---------- loop ----------
@@ -223,7 +240,9 @@ function step(dt, now) {
   if (blink.v === 0 && now > blink.end) blink.v = 1;
 
   const animating = B.animating || [A.plant, A.seedY, A.stoneY, A.wilt, A.dry, A.worm, A.cloud, A.sunY].some(a => a.busy);
-  if (animating) { boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; } }
+  if (animating) { boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; sfx('frame'); } }
+  // ronco enquanto a Bolota dorme
+  Sfx.loop('snore', B.present > 0.5 && B.M.sleep.t > 0.5);
 }
 
 function draw(now) {
@@ -244,7 +263,48 @@ function draw(now) {
   f('uFly', A.fly[0].v, A.fly[1].v, A.fly[2].v, A.fly[3].v);
   f('uFruit', ...fruitU);
   f('uExtra', Math.max(-0.02, A.seedY.v), A.sunY.v, A.rain.v * (0.5 + 0.5 * Math.sin(now * 9)), 0);
+  f('uIcon', 0); f('uCam', 0, 3.0, 5.7); f('uTa', 0, 1.45, 0); f('uFocal', 2.35);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------- ícones de massinha dos botões: o próprio shader desenha cada item sozinho ----------
+const ICON_PX = 128;
+const ICONS = {};
+function renderIcons() {
+  const f = (n, ...v) => gl[`uniform${v.length}f`](U[n], ...v);
+  const home = window.Brota.SPOT.home;
+  const spec = {
+    bolota: { t: [home[0], home[1] + 0.03, home[2]], d: 0.85, set: () => { f('uBol', ...home, 1); f('uBolB', 0.3, -0.25, 0, 0); } },
+    semente: { t: [PLANT[0], PLANT[1] + 0.03, PLANT[2]], d: 0.3, set: () => f('uPlant', 1, 0, 0, 0) },
+    nuvem: { t: [0, 5.97, 0], d: 1.55, set: () => f('uCloud', 0, 6, 0, 1) },
+    minhoca: { t: [WORM[0], WORM[1] + 0.05, WORM[2]], d: 0.75, set: () => f('uWorm', 1) },
+    pedra: { t: [0.72, 1.0, -0.42], d: 0.8, set: () => f('uStone', 1, 0) },
+    sol: { t: [2.3, 3.25, -2.2], d: 1.55, set: () => f('uSun', 1) },
+    abelha: { t: [0, 6, 0], d: 0.38, set: () => f('uBee', 0, 6, 0, 1) },
+    vagalume: { t: [0, 6, 0], d: 0.27, set: () => {}, icon: 8 },
+  };
+  gl.viewport(0, 0, ICON_PX, ICON_PX);
+  const px = new Uint8Array(ICON_PX * ICON_PX * 4);
+  const c2 = document.createElement('canvas'); c2.width = c2.height = ICON_PX;
+  const g2 = c2.getContext('2d');
+  for (const [it, sp] of Object.entries(spec)) {
+    // zera a cena
+    f('uRes', ICON_PX, ICON_PX); f('uTime', 0.6); f('uFrame', 0); f('uSunFrame', 0); f('uBlink', 1); f('uPastel', PASTEL);
+    f('uSquash', 0); f('uRain', 0); f('uSun', 0); f('uNight', 0); f('uPlant', 0, 0, 0, 0); f('uStone', 0, 0);
+    f('uBol', 0, 0, 0, 0); f('uBolS', 0, 0, 0, 0); f('uBolA', 0, 0, 0, 0); f('uBolB', 0, 0, 0, 0); f('uWorm', 0);
+    f('uCloud', 0, 0, 0, 0); f('uBee', 0, 0, 0, 0); f('uFly', 0, 0, 0, 1); f('uFruit', 0, 0, 0, 0); f('uExtra', 0, 0, 0, 0);
+    sp.set();
+    const dir = [0.18, 0.32, 1], l = Math.hypot(...dir);
+    f('uIcon', sp.icon || 1); f('uTa', ...sp.t); f('uCam', ...sp.t.map((x, i) => x + dir[i] / l * sp.d)); f('uFocal', 2.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, ICON_PX, ICON_PX, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const img = g2.createImageData(ICON_PX, ICON_PX);
+    for (let y = 0; y < ICON_PX; y++)   // GL lê de baixo pra cima
+      img.data.set(px.subarray((ICON_PX - 1 - y) * ICON_PX * 4, (ICON_PX - y) * ICON_PX * 4), y * ICON_PX * 4);
+    g2.putImageData(img, 0, 0);
+    ICONS[it] = c2.toDataURL();
+  }
+  resize();
 }
 
 function tick(nowMs) {
@@ -255,6 +315,7 @@ function tick(nowMs) {
   requestAnimationFrame(tick);
 }
 
+renderIcons();
 reset();
 requestAnimationFrame(tick);
 

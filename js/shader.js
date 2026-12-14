@@ -19,7 +19,9 @@ uniform vec4 uCloud;   // xyz posição, w presença
 uniform vec4 uBee;     // xyz posição, w presença
 uniform vec4 uFly;     // xyz centro dos vagalumes, w raio
 uniform vec4 uFruit;   // xyz posição, w raio (fruta caindo)
-uniform vec4 uExtra;   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
+uniform vec4 uExtra;
+uniform float uIcon;   // 0 cena; >0 ícone do botão (só o objeto, fundo transparente); 8 = vagalume
+uniform vec3 uCam, uTa; uniform float uFocal;   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
 
 // ---------- ruído ----------
 float h13(vec3 p){ p = fract(p*0.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -255,7 +257,16 @@ bool gFull = false;   // true: ignora o volume envolvente externo (AO)
 bool gShadow = false; // true: sol e abelha não fazem sombra nem AO
 vec4 map(vec3 p){
   // cenário: chão + fundo curvo (ciclorama de papel)
-  vec4 r = smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
+  vec4 r = uIcon > 0.5 ? vec4(1e5, vec3(0))
+         : smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
+  if (uIcon > 7.5){                                              // vagalume (só no ícone)
+    vec3 q = p - uTa;
+    r = U(r, vec4(sdEll(q - vec3(0.02,0,0), vec3(0.06,0.04,0.04)), lin(vec3(0.3,0.22,0.18))));
+    r = smU(r, vec4(sdEll(q + vec3(0.06,0.005,0), vec3(0.05,0.042,0.042)), vec3(2.2,2.6,0.7)), 0.02);
+    r = U(r, vec4(sdEll(q - vec3(0.0,0.045,0.0), vec3(0.055,0.012,0.035)), lin(vec3(0.9,0.94,1.0))));
+    r = U(r, vec4(length(q - vec3(0.07,0.01,0.025)) - 0.012, DARK));
+    return r;
+  }
 
   // céu: nuvem, chuva, sol, abelha, fruta (cada um com esfera envolvente e calombos de massinha)
   // nuvem só faz sombra enquanto chove (estacionada no canto, a sombra no fundo vira um borrão)
@@ -285,7 +296,7 @@ vec4 map(vec3 p){
 
   // volume envolvente da ilha (limite inferior conservador)
   float bnd = (length((p - vec3(0,1.45,-0.1)) / vec3(2.1,2.25,1.9)) - 1.0) * 1.9;
-  if (bnd > 0.2 && !gFull) return U(r, PX(bnd));
+  if (uIcon < 0.5 && bnd > 0.2 && !gFull) return U(r, PX(bnd));
 
   float lump = lumpf(p);
   vec3 soil = lin(vec3(0.6,0.36,0.22)) * mix(1.0, 0.62, uPlant.z);
@@ -295,6 +306,7 @@ vec4 map(vec3 p){
   float crack = uPlant.w * smoothstep(0.035, 0.0, abs(vnoise(p*3.2) - 0.5)) * step(0.9, p.y);
   gc = mix(gc, lin(vec3(0.42,0.3,0.18)), crack);
   isl = smU(isl, vec4(sdEll(p - vec3(0,0.85,0), vec3(1.8,0.22,1.52)), gc), 0.06);
+  if (uIcon > 0.5) isl = vec4(1e5, vec3(0));
 
   if (uStone.x > 0.01){
     vec3 stone = lin(vec3(0.6,0.62,0.68));
@@ -338,10 +350,10 @@ float ao(vec3 p, vec3 n){
 }
 
 void main(){
-  vec2 uv = (2.0*gl_FragCoord.xy - uRes) / min(uRes.y, uRes.x/1.7);
-  vec3 ro = vec3(0.0, 3.0, 5.7), ta = vec3(0.0, 1.45, 0.0);
+  vec2 uv = (2.0*gl_FragCoord.xy - uRes) / (uIcon > 0.5 ? uRes.y : min(uRes.y, uRes.x/1.7));
+  vec3 ro = uCam, ta = uTa;
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
-  vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.35*ww);
+  vec3 rd = normalize(uv.x*uu + uv.y*vv + uFocal*ww);
 
   float t = 0.0; vec4 m = vec4(0);
   for (int i=0; i<128; i++){
@@ -350,6 +362,7 @@ void main(){
     t += m.x*0.8;
     if (t > 16.0) break;
   }
+  if (uIcon > 0.5 && t > 15.0){ o = vec4(0); return; }            // ícone: fundo transparente
   vec3 p = ro + rd*t, n = normal(p), alb = max(m.yzw, 0.0);
   float night = uNight;
   vec3 L = normalize(mix(vec3(-0.65, 0.95, 0.55), vec3(0.5, 0.9, 0.3), night));
@@ -393,6 +406,6 @@ void main(){
   col = col / (1.0 + col*0.55);
   col = pow(col, vec3(1.0/2.2));
   vec2 q = gl_FragCoord.xy / uRes;
-  col *= 0.75 + 0.25*pow(16.0*q.x*q.y*(1.0-q.x)*(1.0-q.y), 0.25);
+  if (uIcon < 0.5) col *= 0.75 + 0.25*pow(16.0*q.x*q.y*(1.0-q.x)*(1.0-q.y), 0.25);
   o = vec4(col, 1);
 }`;
