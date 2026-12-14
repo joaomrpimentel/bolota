@@ -14,6 +14,7 @@
       worm: null,     // 'here' | 'friend' | 'gone'
       bee: null,      // 'pollinated' | 'gone'
       good: 0, bad: 0,
+      lv: {},         // nível de cada item: quantos acertos ele causou
     };
   }
 
@@ -24,7 +25,7 @@
   function apply(prev, item) {
     const s = JSON.parse(JSON.stringify(prev));
     const ev = [];
-    const good = (t, act) => { s.good++; ev.push({ kind: 'good', text: t, act }); };
+    const good = (t, act) => { s.good++; s.lv[item] = (s.lv[item] || 0) + 1; ev.push({ kind: 'good', text: t, act }); };
     const bad = (t, act) => { s.bad++; ev.push({ kind: 'bad', text: t, act }); };
     const say = (t, act) => ev.push({ kind: 'neutral', text: t, act });
     s.placed.push(item);
@@ -128,6 +129,10 @@
     return 'quase';
   }
 
-  const api = { ITEMS, LABEL, ENDINGS, PERFECT_GOOD, initial, apply, ending };
+  // nível máximo de cada item = o que ele rende na ordem perfeita
+  const PERFECT = ['pedra', 'semente', 'nuvem', 'bolota', 'minhoca', 'sol', 'abelha', 'vagalume'];
+  const MAX_LV = (() => { let s = initial(); for (const it of PERFECT) s = apply(s, it)[0]; return s.lv; })();
+
+  const api = { ITEMS, LABEL, ENDINGS, PERFECT_GOOD, PERFECT, MAX_LV, initial, apply, ending };
   if (typeof module !== 'undefined') module.exports = api; else root.Rules = api;
 })(typeof window !== 'undefined' ? window : globalThis);

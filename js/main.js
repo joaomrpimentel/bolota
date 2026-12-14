@@ -5,6 +5,7 @@ const Q = new URLSearchParams(location.search);
 const PASTEL = Q.get('pastel') === '1' ? 1 : 0;
 const SCALE = Q.get('q') === 'hi' ? 1 : 0.75;     // resolução interna
 const BOIL_FPS = 8;                               // textura troca de "desenho" 8x/s, só enquanto algo anima
+const GAME_NAME = 'Brota';
 
 const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
@@ -16,18 +17,24 @@ function compile(type, src) {
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
   return s;
 }
-const prog = gl.createProgram();
-gl.attachShader(prog, compile(gl.VERTEX_SHADER, BROTA_VS));
-gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, BROTA_FS));
-gl.linkProgram(prog);
-if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-gl.useProgram(prog);
-gl.bindVertexArray(gl.createVertexArray());
 const U = {};
-for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
-  'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal'])
-  U[n] = gl.getUniformLocation(prog, n);
-U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
+// compila sem travar a página (KHR_parallel_shader_compile): a tela de carregamento continua animando
+async function buildProgram() {
+  const par = gl.getExtension('KHR_parallel_shader_compile');
+  const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+  const vs = mk(gl.VERTEX_SHADER, BROTA_VS), fs = mk(gl.FRAGMENT_SHADER, BROTA_FS);
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (par) while (!gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 30));
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+    throw new Error((gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(prog) || ''));
+  gl.useProgram(prog);
+  gl.bindVertexArray(gl.createVertexArray());
+  for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
+    'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal'])
+    U[n] = gl.getUniformLocation(prog, n);
+  U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
+}
 
 // ---------- posições da cena (iguais às do shader) ----------
 const PLANT = [0.12, 1.03, -0.4];
@@ -38,6 +45,8 @@ const FRUIT_START = [0.42, 2.6, -0.1];
 // ---------- estado ----------
 let S, A, B, ACTS, busyUntil = 0, timers = [], ended = false, beeMode = null, beeT0 = 0, nowMsG = 0;
 let fruit = null, force = false;   // { t0, from, to }
+let mode = 'loading';              // loading · menu · play
+const $ = id => document.getElementById(id);
 
 const world = {
   PLANT, WORM,
@@ -133,8 +142,8 @@ function reset() {
   B = new Actor();
   ACTS = makeActs(B, world);
   busyUntil = 0; ended = false; beeMode = null; fruit = null; emos = []; emitters = [];
-  document.getElementById('end').hidden = true;
-  document.getElementById('cap').innerHTML = '';
+  $('end').hidden = true;
+  $('cap').innerHTML = '';
   renderBar();
 }
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -145,7 +154,7 @@ const DELAY = { pedra: 750, semente: 800, nuvem: 1700, bolota: 1500, minhoca: 90
 const isBusy = () => nowMsG < busyUntil || B.busy && !B.chase;
 
 function place(item) {
-  if (ended || S.placed.includes(item) || (!force && isBusy())) return false;
+  if (mode !== 'play' || ended || S.placed.includes(item) || (!force && isBusy())) return false;
   const [ns, events] = Rules.apply(S, item);
   S = ns;
   arrive(item);
@@ -206,20 +215,30 @@ function syncTargets(events) {
   if (S.bolota) for (const a of acts) if (ACTS[a]) B.play(ACTS[a]());
 }
 
+function foundEndings() { try { return JSON.parse(localStorage.getItem('brota.endings') || '[]'); } catch { return []; } }
 function finish() {
   const id = Rules.ending(S);
   ended = true;
   if (id === 'boa-noite') B.play(ACTS.boanoite());
   later(id === 'boa-noite' ? 3000 : 200, () => sfx(id === 'boa-noite' ? 'win' : 'sad'));
-  let got = [];
-  try { got = JSON.parse(localStorage.getItem('brota.endings') || '[]'); } catch { /* sem storage */ }
+  const got = foundEndings();
   if (!got.includes(id)) { got.push(id); try { localStorage.setItem('brota.endings', JSON.stringify(got)); } catch { /* */ } }
   const total = Object.keys(Rules.ENDINGS).length;
   later(id === 'boa-noite' ? 3200 : 300, () => {
-    document.getElementById('endName').textContent = Rules.ENDINGS[id];
-    document.getElementById('endInfo').textContent =
-      `${S.good} de ${Rules.PERFECT_GOOD} acertos · finais descobertos: ${got.length}/${total}`;
-    document.getElementById('end').hidden = false;
+    $('endName').textContent = I18N.ending(id);
+    $('endRank').textContent = I18N.t('rank', S.good);
+    // nível de cada item, na ordem em que o jogador colocou (como no GROW: "MAX" quando chega no topo)
+    const lv = $('endLv'); lv.innerHTML = '';
+    for (const it of S.placed) {
+      const n = S.lv[it] || 0, max = Rules.MAX_LV[it];
+      const d = document.createElement('div');
+      d.className = n >= max ? 'max' : n === 0 ? 'zero' : '';
+      d.innerHTML = `<img alt=""><b>${n >= max ? 'MAX' : 'Lv ' + n}</b>`;
+      d.querySelector('img').src = ICONS[it]; d.title = I18N.item(it);
+      lv.appendChild(d);
+    }
+    $('endInfo').textContent = `${I18N.t('score', S.good, Rules.PERFECT_GOOD)} · ${I18N.t('found', got.length, total)}`;
+    $('end').hidden = false;
   });
 }
 
@@ -231,8 +250,8 @@ function renderBar() {
     const b = document.createElement('button');
     b.className = 'item';
     if (ICONS[it]) { const im = new Image(); im.src = ICONS[it]; im.alt = ''; b.appendChild(im); }
-    b.title = Rules.LABEL[it]; b.setAttribute('aria-label', Rules.LABEL[it]);
-    if (!ICONS[it]) b.textContent = Rules.LABEL[it];
+    b.title = I18N.item(it); b.setAttribute('aria-label', I18N.item(it));
+    if (!ICONS[it]) b.textContent = I18N.item(it);
     b.disabled = S.placed.includes(it);
     b.onclick = () => { Sfx.unlock(); if (place(it)) sfx('click'); };
     bar.appendChild(b);
@@ -243,21 +262,69 @@ function caption(events) {
   for (const e of events) {
     const d = document.createElement('div');
     d.className = 'line ' + e.kind;
-    d.textContent = e.text;
+    d.textContent = I18N.event(e.text);
     cap.appendChild(d);
     setTimeout(() => d.classList.add('out'), 3800);
     setTimeout(() => d.remove(), 4500);
   }
 }
+// ---------- menu, ajuda, finais, idioma ----------
+function applyTexts() {
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = I18N.t(el.dataset.t); });
+  const title = [...GAME_NAME].map(c => `<span>${c}</span>`).join('');
+  $('menuTitle').innerHTML = title; $('loadTitle').innerHTML = title;
+  document.title = GAME_NAME;
+  $('helpList').innerHTML = I18N.t('help').map(l => `<li>${l}</li>`).join('');
+  soundLabels();
+  if (S) renderBar();
+}
+function soundLabels() {
+  const t = Sfx.muted ? I18N.t('soundOff') : I18N.t('soundOn');
+  $('soundBtn').textContent = t; $('mute').textContent = t;
+}
+function toggleSound() { Sfx.unlock(); Sfx.toggleMute(); soundLabels(); }
+function showPanel(id, on) { $(id).hidden = !on; if (on) sfx('pop'); }
+function openGallery() {
+  const got = foundEndings();
+  $('galList').innerHTML = Object.keys(Rules.ENDINGS)
+    .map(id => got.includes(id) ? `<div>${I18N.ending(id)}</div>` : `<div class="lock">${I18N.t('locked')}</div>`).join('');
+  showPanel('galPanel', true);
+}
+function openHelp() {
+  $('helpIcons').innerHTML = Rules.ITEMS.map(it => `<img alt="" src="${ICONS[it]}">`).join('');
+  showPanel('helpPanel', true);
+}
+// no menu a ilha fica de fundo, com a Bolota parada piscando
+function toMenu() {
+  mode = 'menu'; reset();
+  B.present = 1; B.yaw.snap(-0.2);
+  $('menu').hidden = false; $('game').hidden = true;
+}
+function startGame() {
+  Sfx.unlock(); reset();
+  mode = 'play';
+  $('menu').hidden = true; $('game').hidden = false;
+}
+$('playBtn').onclick = () => { sfx('click'); startGame(); };
+$('helpBtn').onclick = openHelp;
+$('help-btn').onclick = openHelp;
+$('galBtn').onclick = openGallery;
+$('langBtn').onclick = () => { I18N.set(I18N.lang === 'pt' ? 'en' : 'pt'); applyTexts(); sfx('click'); };
+$('soundBtn').onclick = toggleSound;
+$('mute').onclick = toggleSound;
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { b.closest('.panel').hidden = true; sfx('click'); });
+$('again').onclick = () => { sfx('click'); startGame(); };
+$('toMenu').onclick = () => { sfx('click'); toMenu(); };
 addEventListener('keydown', e => {
   Sfx.unlock();
-  if (e.key === 'r' || e.key === 'R') reset();
-  if (e.key === 'm' || e.key === 'M') muteBtn();
+  if (e.key === 'Escape') {
+    const open = [...document.querySelectorAll('.panel')].find(p => !p.hidden);
+    if (open) open.hidden = true; else if (mode === 'play') toMenu();
+  }
+  if ((e.key === 'r' || e.key === 'R') && mode === 'play') startGame();
+  if (e.key === 'm' || e.key === 'M') toggleSound();
 });
-function muteBtn() { const m = Sfx.toggleMute(); document.getElementById('mute').textContent = m ? 'som: não' : 'som: sim'; }
-document.getElementById('mute').onclick = () => { Sfx.unlock(); muteBtn(); };
 addEventListener('pointerdown', () => Sfx.unlock());
-document.getElementById('again').onclick = reset;
 
 // ---------- loop ----------
 function resize() {
@@ -269,7 +336,6 @@ function resize() {
   gl.viewport(0, 0, canvas.width, canvas.height);
 }
 addEventListener('resize', resize);
-resize();
 
 let last = performance.now() / 1000, boilFrame = 0, boilT = 0;
 const blink = { v: 1, next: 2, end: 0 };
@@ -386,15 +452,34 @@ function tick(nowMs) {
   requestAnimationFrame(tick);
 }
 
-renderIcons();
-reset();
-requestAnimationFrame(tick);
+// ---------- início: carregando → menu ----------
+async function boot() {
+  applyTexts();
+  $('loadMsg').textContent = I18N.t('loading');
+  const t0 = performance.now();
+  try { await buildProgram(); } catch (err) {
+    $('loadMsg').textContent = 'WebGL: ' + err.message; throw err;
+  }
+  await new Promise(r => requestAnimationFrame(r));
+  renderIcons();
+  resize();
+  toMenu();
+  applyTexts();
+  requestAnimationFrame(tick);
+  // deixa a tela de carregamento aparecer um pouquinho, mesmo em máquina rápida
+  await new Promise(r => setTimeout(r, Math.max(0, 900 - (performance.now() - t0))));
+  $('loading').classList.add('out');
+  setTimeout(() => { $('loading').hidden = true; }, 700);
+  window.__px = { ready: true };
+}
+boot();
 
 // gancho para testes headless
 window.brota = {
-  place, reset, get state() { return S; }, get actor() { return B; }, anims: () => A,
+  place(it) { if (mode !== 'play') startGame(); return place(it); },
+  reset: startGame, toMenu, get mode() { return mode; },
+  get state() { return S; }, get actor() { return B; }, anims: () => A,
   get busy() { return isBusy(); },
   // aplica a ordem inteira sem esperar as animações
-  run(order) { reset(); force = true; for (const it of order) place(it); force = false; },
+  run(order) { startGame(); force = true; for (const it of order) place(it); force = false; },
 };
-window.__px = { ready: true };

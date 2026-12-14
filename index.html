@@ -6,49 +6,150 @@
 <title>Brota</title>
 <style>
   html, body { margin: 0; height: 100%; background: #b9cbd6; overflow: hidden; }
-  body { font: 600 15px/1.4 ui-rounded, "Nunito", system-ui, sans-serif; color: #5a4a3c; }
+  body { font: 700 15px/1.4 ui-rounded, "Nunito", "Varela Round", system-ui, sans-serif; color: #5a4a3c; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  #bar {
-    position: fixed; left: 0; right: 0; bottom: 18px; display: flex; gap: 10px;
-    justify-content: center; flex-wrap: wrap; padding: 0 12px;
-  }
-  .item {
-    font: inherit; font-size: 13px; color: #5a4a3c; background: #fff6e8; border: 0; border-radius: 50%;
-    width: 76px; height: 76px; padding: 0; box-shadow: 0 3px 0 #d9c7ad; cursor: pointer; transition: transform .12s, opacity .3s;
-    display: flex; align-items: center; justify-content: center;
-  }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; }
+
+  /* "massinha" em CSS: creme, borda gordinha, sombra embaixo */
+  .clay { background: #fff6e8; border-radius: 26px; box-shadow: 0 5px 0 #d9c7ad, inset 0 -3px 0 rgba(0,0,0,.04), inset 0 3px 0 rgba(255,255,255,.7); }
+  .btn { border: 0; border-radius: 999px; padding: 10px 26px; cursor: pointer; background: #fff6e8; font-size: 18px;
+         box-shadow: 0 4px 0 #d9c7ad, inset 0 3px 0 rgba(255,255,255,.7); transition: transform .12s; }
+  .btn:hover { transform: translateY(-2px) rotate(-1deg); }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #d9c7ad; }
+  .btn.go { background: #8fc36a; color: #fff; box-shadow: 0 4px 0 #5f9441, inset 0 3px 0 rgba(255,255,255,.35); font-size: 24px; padding: 12px 40px; }
+  .btn.small { font-size: 14px; padding: 7px 18px; }
+
+  /* título de massinha */
+  .title { font-size: clamp(56px, 11vw, 120px); line-height: .9; color: #8fc36a; letter-spacing: .02em; font-weight: 900;
+           text-shadow: 0 2px 0 #7fb35b, 0 4px 0 #6fa24c, 0 6px 0 #5f9441, 0 9px 0 rgba(60,90,40,.35), 0 14px 18px rgba(60,40,20,.25); }
+  .title span { display: inline-block; animation: wob 2.6s ease-in-out infinite; }
+  .title span:nth-child(2) { animation-delay: .15s; color: #b9a0f0; text-shadow: 0 2px 0 #a68ee0, 0 4px 0 #937bcc, 0 6px 0 #8069b8, 0 9px 0 rgba(70,50,110,.35), 0 14px 18px rgba(60,40,20,.25); }
+  .title span:nth-child(3) { animation-delay: .3s; color: #f29a8a; text-shadow: 0 2px 0 #e2887a, 0 4px 0 #d07668, 0 6px 0 #bd6457, 0 9px 0 rgba(110,50,40,.35), 0 14px 18px rgba(60,40,20,.25); }
+  .title span:nth-child(4) { animation-delay: .45s; color: #f7c552; text-shadow: 0 2px 0 #e8b443, 0 4px 0 #d6a234, 0 6px 0 #c49026, 0 9px 0 rgba(110,80,20,.35), 0 14px 18px rgba(60,40,20,.25); }
+  .title span:nth-child(5) { animation-delay: .6s; color: #7fc4e8; text-shadow: 0 2px 0 #6fb3d8, 0 4px 0 #5fa2c6, 0 6px 0 #4f91b4, 0 9px 0 rgba(40,80,110,.35), 0 14px 18px rgba(60,40,20,.25); }
+  @keyframes wob { 0%,100% { transform: translateY(0) scale(1,1); } 45% { transform: translateY(-6px) scale(.96,1.05); } 55% { transform: translateY(0) scale(1.06,.93); } }
+
+  /* carregando */
+  #loading { position: fixed; inset: 0; background: #e9e0cf; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 26px; z-index: 50; transition: opacity .6s; }
+  #loading.out { opacity: 0; pointer-events: none; }
+  .dots { display: flex; gap: 14px; margin-top: 22px; }
+  .dots i { width: 22px; height: 22px; border-radius: 50%; background: #b9a0f0; box-shadow: inset -3px -4px 0 rgba(0,0,0,.12), inset 3px 3px 0 rgba(255,255,255,.4);
+            animation: hop .9s cubic-bezier(.3,1.6,.5,1) infinite; }
+  .dots i:nth-child(2) { background: #8fc36a; animation-delay: .15s; }
+  .dots i:nth-child(3) { background: #f29a8a; animation-delay: .3s; }
+  @keyframes hop { 0%,100% { transform: translateY(0) scale(1.2,.8); } 40% { transform: translateY(-22px) scale(.85,1.15); } 70% { transform: translateY(0) scale(1.15,.85); } }
+  #loadMsg { opacity: .7; }
+
+  /* menu */
+  #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+          padding-top: 7vh; gap: 10px; z-index: 20; }
+  #menu .tag { font-size: 18px; opacity: .75; margin-top: 6px; }
+  #menu .buttons { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: auto; margin-bottom: 9vh; }
+  #menu .row { display: flex; gap: 10px; }
+
+  /* painéis (ajuda, finais) */
+  .panel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: rgba(60,45,40,.25); }
+  .panel .clay { max-width: min(560px, 90vw); padding: 24px 32px; text-align: center; }
+  .panel h2 { margin: 0 0 12px; font-size: 30px; }
+  .panel ol { text-align: left; padding-left: 22px; margin: 0 0 18px; line-height: 1.55; }
+  .panel ol li { margin-bottom: 6px; }
+  .helpIcons { display: flex; justify-content: center; gap: 4px; margin-bottom: 12px; }
+  .helpIcons img { width: 44px; height: 44px; }
+  #galList { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 8px; margin-bottom: 18px; }
+  #galList div { background: #f3e8d4; border-radius: 14px; padding: 7px 10px; }
+  #galList div.lock { opacity: .45; }
+
+  /* jogo */
+  #bar { position: fixed; left: 0; right: 0; bottom: 18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 12px; }
+  .item { background: #fff6e8; border: 0; border-radius: 50%; width: 76px; height: 76px; padding: 0; cursor: pointer;
+          box-shadow: 0 3px 0 #d9c7ad, inset 0 3px 0 rgba(255,255,255,.7); transition: transform .12s, opacity .3s;
+          display: flex; align-items: center; justify-content: center; }
   .item img { width: 64px; height: 64px; display: block; }
-  .item:hover:not(:disabled) { transform: translateY(-2px); }
+  .item:hover:not(:disabled) { transform: translateY(-3px) rotate(-3deg); }
   .item:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #d9c7ad; }
   .item:disabled { opacity: .35; cursor: default; }
-  #cap {
-    position: fixed; top: 18px; left: 0; right: 0; display: flex; flex-direction: column;
-    align-items: center; gap: 6px; pointer-events: none;
-  }
-  .line { background: #fff6e8; border-radius: 999px; padding: 5px 14px; box-shadow: 0 2px 0 #d9c7ad;
-          transition: opacity .6s; }
+  #cap { position: fixed; top: 18px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .line { background: #fff6e8; border-radius: 999px; padding: 5px 14px; box-shadow: 0 2px 0 #d9c7ad; transition: opacity .6s; }
   .line.good { color: #3f7a2f; }
   .line.bad { color: #a8463a; }
   .line.out { opacity: 0; }
-  #end {
-    position: fixed; left: 0; right: 0; top: 22px; display: flex; justify-content: center; pointer-events: none;
-  }
-  #end[hidden] { display: none; }
-    .card { pointer-events: auto; background: #fff6e8; border-radius: 28px; padding: 16px 34px; text-align: center; box-shadow: 0 6px 0 #d9c7ad; }
-  #endName { font-size: 34px; margin-bottom: 4px; }
-  #endInfo { opacity: .8; margin-bottom: 16px; }
-  #again { font: inherit; background: #8fc36a; color: #fff; border: 0; border-radius: 999px; padding: 9px 22px;
-           box-shadow: 0 3px 0 #5f9441; cursor: pointer; }
-  #hint { position: fixed; right: 14px; bottom: 6px; font-size: 12px; opacity: .6; }
-  #mute { font: inherit; background: none; border: 0; color: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
+  #hud { position: fixed; right: 14px; bottom: 6px; font-size: 12px; opacity: .65; display: flex; gap: 10px; align-items: center; }
+  #hud button { background: none; border: 0; cursor: pointer; padding: 0; text-decoration: underline; font-size: 12px; }
+  #help-btn { position: fixed; left: 14px; bottom: 18px; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
+              background: #fff6e8; box-shadow: 0 3px 0 #d9c7ad; font-size: 24px; font-weight: 900; color: #7fa4e0; }
+
+  /* fim */
+  #end { position: fixed; left: 0; right: 0; top: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 25; }
+  #end .clay { pointer-events: auto; padding: 14px 28px 18px; text-align: center; animation: pop .45s cubic-bezier(.3,1.7,.5,1); }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #endName { font-size: 34px; line-height: 1.1; }
+  #endRank { font-size: 18px; color: #6fa24c; margin: 2px 0 8px; }
+  #endLv { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+  #endLv div { display: flex; flex-direction: column; align-items: center; font-size: 11px; width: 52px; }
+  #endLv img { width: 44px; height: 44px; }
+  #endLv b { font-size: 11px; }
+  #endLv .max b { color: #e0712f; }
+  #endLv .zero { opacity: .45; }
+  #endInfo { opacity: .75; font-size: 13px; margin-bottom: 12px; }
+  #end .row { display: flex; gap: 10px; justify-content: center; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="cap"></div>
-<div id="bar"></div>
-<div id="hint"><button id="mute">som: sim</button> · R reinicia · M som</div>
-<div id="end" hidden><div class="card"><div id="endName"></div><div id="endInfo"></div><button id="again">de novo</button></div></div>
+
+<div id="loading">
+  <div class="title" id="loadTitle"></div>
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div id="loadMsg"></div>
+</div>
+
+<div id="menu" hidden>
+  <div class="title" id="menuTitle"></div>
+  <div class="tag" data-t="tagline"></div>
+  <div class="buttons">
+    <button class="btn go" id="playBtn" data-t="play"></button>
+    <div class="row">
+      <button class="btn" id="helpBtn" data-t="helpBtn"></button>
+      <button class="btn" id="galBtn" data-t="endingsBtn"></button>
+    </div>
+    <div class="row">
+      <button class="btn small" id="langBtn" data-t="lang"></button>
+      <button class="btn small" id="soundBtn"></button>
+    </div>
+  </div>
+</div>
+
+<div id="helpPanel" class="panel" hidden><div class="clay">
+  <h2 data-t="helpTitle"></h2>
+  <div class="helpIcons" id="helpIcons"></div>
+  <ol id="helpList"></ol>
+  <button class="btn" data-close data-t="back"></button>
+</div></div>
+
+<div id="galPanel" class="panel" hidden><div class="clay">
+  <h2 data-t="endingsBtn"></h2>
+  <div id="galList"></div>
+  <button class="btn" data-close data-t="back"></button>
+</div></div>
+
+<div id="game" hidden>
+  <div id="cap"></div>
+  <div id="bar"></div>
+  <button id="help-btn" title="?">?</button>
+  <div id="hud"><button id="mute"></button><span data-t="hint"></span></div>
+</div>
+
+<div id="end" hidden><div class="clay">
+  <div id="endName"></div>
+  <div id="endRank"></div>
+  <div id="endLv"></div>
+  <div id="endInfo"></div>
+  <div class="row"><button class="btn go small" id="again" data-t="again"></button><button class="btn small" id="toMenu" data-t="menu"></button></div>
+</div></div>
+
+<script src="js/i18n.js"></script>
 <script src="js/sfx.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/shader.js"></script>
