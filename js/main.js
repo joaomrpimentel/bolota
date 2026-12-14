@@ -113,13 +113,15 @@ vec4 critter(vec3 p){
   return r;
 }
 
+bool gFull = false;                                            // true: ignora o volume envolvente externo (AO)
 vec4 map(vec3 p){
   // cenário: chão + fundo curvo (ciclorama de papel)
   vec4 r = smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
 
   // volume envolvente: longe da ilha não calcula ruído nem objetos
-  float bnd = sdEll(p - vec3(0,1.0,0), vec3(2.05,1.65,1.75));
-  if (bnd > 0.2) return U(r, vec4(bnd, vec3(0)));
+  // limite inferior conservador (sdEll pode superestimar e o raio atravessaria objetos)
+  float bnd = (length((p - vec3(0,1.0,0)) / vec3(2.05,1.75,1.75)) - 1.0) * 1.75;
+  if (bnd > 0.2 && !gFull) return U(r, vec4(bnd, vec3(-1)));
 
   // calombos de massinha; uFrame só avança durante animações ("ferve" em ciclo de 3 desenhos)
   float boil = mod(uFrame, 3.0);
@@ -138,8 +140,11 @@ vec4 map(vec3 p){
   isl = smU(isl, vec4(sdEll(p - vec3(1.38,0.99,-0.25), vec3(0.09,0.06,0.08)), stone), 0.04);
 
   vec4 obj = isl;
-  if (length(p - PLANT - vec3(0,0.65,0)) < 1.0) obj = smU(obj, plant(p), 0.04);
-  if (length(p - CRIT) < 0.62) obj = U(obj, critter(p));
+  // esferas envolventes: fora delas devolve a distância até a esfera, nunca pula o objeto
+  float dp = length(p - PLANT - vec3(0,0.8,0)) - 1.2;
+  obj = dp < 0.1 ? smU(obj, plant(p), 0.04) : U(obj, vec4(dp, vec3(-1)));
+  float dc = length(p - CRIT) - 0.52;
+  obj = dc < 0.1 ? U(obj, critter(p)) : U(obj, vec4(dc, vec3(-1)));
   obj.x += lump;
   return U(r, obj);
 }
@@ -151,24 +156,26 @@ vec3 normal(vec3 p){
 float shadow(vec3 ro, vec3 rd){
   float res = 1.0, t = 0.02;
   for (int i=0; i<40; i++){
-    float h = map(ro + rd*t).x;
-    res = min(res, 9.0*h/t);
+    vec4 m = map(ro + rd*t); float h = m.x;
+    if (m.y >= 0.0) res = min(res, 9.0*h/t);                    // cor -1 = volume envolvente, não faz penumbra
     t += clamp(h, 0.015, 0.25);
     if (res < 0.002 || t > 6.0) break;
   }
   return clamp(res, 0., 1.);
 }
 float ao(vec3 p, vec3 n){
-  float o = 0.0, s = 1.0;
-  for (int i=1; i<=5; i++){ float h = 0.03*float(i)*float(i); o += (h - map(p+n*h).x)*s; s *= 0.75; }
+  float o = 0.0, s = 1.0; gFull = true;
+  for (int i=1; i<=5; i++){ float h = 0.03*float(i)*float(i); vec4 m = map(p+n*h); o += (h - (m.y < 0.0 ? h : m.x))*s; s *= 0.75; }
+  gFull = false;
   return clamp(1.0 - 1.6*o, 0., 1.);
 }
 
 void main(){
-  vec2 uv = (2.0*gl_FragCoord.xy - uRes) / uRes.y;
+  // enquadra pela altura, mas em telas mais estreitas que 1,7:1 enquadra pela largura (nada corta)
+  vec2 uv = (2.0*gl_FragCoord.xy - uRes) / min(uRes.y, uRes.x/1.7);
   vec3 ro = vec3(0.0, 2.7, 5.0), ta = vec3(0.0, 0.95, 0.0);
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
-  vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.6*ww);
+  vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.35*ww);
 
   float t = 0.0; vec4 m = vec4(0);
   for (int i=0; i<110; i++){
