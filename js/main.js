@@ -114,9 +114,9 @@ vec4 map(vec3 p){
   vec4 r = smU(vec4(p.y, lin(vec3(0.9,0.84,0.72))), vec4(p.z+3.2, lin(vec3(0.74,0.84,0.9))), 1.6);
 
   // calombos de massinha que "fervem" em ciclo de 3 desenhos, como stop-motion
-  float boil = mod(uFrame, 3.0);
-  vec3 bp = p*5.0 + vec3(boil*0.12, boil*0.07, 0);           // deslocamento pequeno: tremor sutil
-  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*0.2)-0.5)*0.008;
+  float boil = mod(floor(uFrame/3.0), 3.0);                     // troca de "desenho" 4x por segundo
+  vec3 bp = p*5.0 + vec3(boil*0.05, boil*0.03, 0);           // deslocamento pequeno: tremor sutil
+  float lump = (vnoise(bp)-0.5)*0.03 + (vnoise(p*23.0 + boil*0.08)-0.5)*0.008;
 
   // ilha
   vec3 soil = lin(vec3(0.6,0.36,0.22));
@@ -158,7 +158,7 @@ float ao(vec3 p, vec3 n){
 void main(){
   vec2 uv = (2.0*gl_FragCoord.xy - uRes) / uRes.y;
   // câmera fixa, com um tremidinho de stop-motion por quadro
-  vec3 jit = (vec3(h13(vec3(uFrame,1,2)), h13(vec3(uFrame,3,4)), 0.0) - 0.5) * 0.0015;
+  vec3 jit = (vec3(h13(vec3(uFrame,1,2)), h13(vec3(uFrame,3,4)), 0.0) - 0.5) * 0.0;
   vec3 ro = vec3(0.0, 2.7, 5.0) + jit, ta = vec3(0.0, 0.95, 0.0);
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
   vec3 rd = normalize(uv.x*uu + uv.y*vv + 2.6*ww);
