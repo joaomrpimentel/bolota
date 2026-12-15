@@ -84,6 +84,15 @@
   .item:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #d9c7ad; }
   .item:disabled { opacity: .35; cursor: default; }
 
+  /* selo Jotaverse */
+  #jv { position: fixed; left: 14px; top: 14px; z-index: 40; display: flex; align-items: center; gap: 9px; padding: 7px 13px 7px 9px;
+        border-radius: 16px; background: rgba(255,246,232,.82); box-shadow: 0 3px 0 rgba(217,199,173,.9), inset 0 2px 0 rgba(255,255,255,.6);
+        text-decoration: none; color: #5a4a3c; transition: transform .15s; }
+  #jv:hover { transform: translateY(-2px) rotate(-1.5deg); }
+  #jv img { width: 22px; height: 22px; display: block; }
+  #jv .t { font: 800 10px/1.15 ui-monospace, "Geist Mono", "SF Mono", Menlo, monospace; letter-spacing: .14em; }
+  #jv .u { font: 600 10px/1.15 ui-monospace, "Geist Mono", "SF Mono", Menlo, monospace; opacity: .65; letter-spacing: .03em; }
+
   /* fim */
   #end { position: fixed; left: 0; right: 0; top: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 25; }
   #end .clay { pointer-events: auto; padding: 14px 28px 18px; text-align: center; animation: pop .45s cubic-bezier(.3,1.7,.5,1); }
@@ -102,6 +111,11 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+
+<a id="jv" href="https://jotaverse.com.br" target="_blank" rel="noopener" title="jotaverse.com.br">
+  <img src="jotaverse.svg" alt="Jotaverse">
+  <span><span class="t">A JOTAVERSE EXPERIENCE</span><br><span class="u">jotaverse.com.br</span></span>
+</a>
 
 <div id="loading">
   <div class="title" id="loadTitle"></div>

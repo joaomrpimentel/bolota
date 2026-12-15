@@ -1,4 +1,4 @@
-# Brota — design
+# Bolota — design
 
 Puzzle de ordem no estilo dos jogos "grow" (Eyezmaze): 8 itens, cada clique põe um item na ilha, os itens
 reagem uns aos outros e a ordem decide o final. Mundo, itens e arte são nossos.
@@ -79,5 +79,5 @@ Galeria de finais salva no localStorage.
 ## Próximos passos
 
 1. ~~prova de estilo~~ · ~~itens, regras, finais (v0 com legendas)~~
-2. Cenas de verdade da Bolota (cavar, regar, dançar, comer, derreter) no lugar das legendas
-3. Ícones de massinha nos botões, som, galeria visual
+2. ~~cenas da Bolota, expressões, sons, ícones, menu, PT/EN, nível no final~~
+
