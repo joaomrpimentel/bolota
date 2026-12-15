@@ -30,7 +30,7 @@ async function buildProgram() {
     throw new Error((gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(prog) || ''));
   gl.useProgram(prog);
   gl.bindVertexArray(gl.createVertexArray());
-  for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
+  for (const n of ['uRes', 'uTime', 'uFrame', 'uFrameB', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
     'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal', 'uView'])
     U[n] = gl.getUniformLocation(prog, n);
   U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
@@ -57,13 +57,13 @@ const world = {
 
 // ---------- expressões de massinha (balões, Zzz, notas, suor, brilhos) ----------
 const KIND = { '!': 1, '?': 2, heart: 3, dots: 4, z: 5, note: 6, drop: 7, spark: 8 };
-let emos = [], emitters = [];
+let emos = [], emitters = [], emoId = 0;
 const head = () => {
   const sc = 1 + 0.45 * B.M.bloat.v - 0.3 * B.M.scared.v;
   return [B.pos[0], B.pos[1] + B.hop + (0.27 - 0.3 * B.M.melt.v) * sc, B.pos[2]];
 };
 function spawn(kind, o = {}) {
-  emos.push({ kind, t0: nowMsG / 1000, life: 1.4, bubble: false, scale: new Anim(0, 320, 13), rot: 0, ...o });
+  emos.push({ id: ++emoId, kind, t0: nowMsG / 1000, life: 1.4, bubble: false, scale: new Anim(0, 320, 13), rot: 0, ...o });
   if (emos.length > 6) emos.shift();
 }
 function emote(kind, arg) {
@@ -142,6 +142,7 @@ function reset() {
   B = new Actor();
   ACTS = makeActs(B, world);
   busyUntil = 0; ended = false; beeMode = null; fruit = null; emos = []; emitters = [];
+  if (typeof fullDirty !== 'undefined') fullDirty = true;
   $('end').hidden = true;
   renderBar();
 }
@@ -325,15 +326,16 @@ addEventListener('pointerdown', () => Sfx.unlock());
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const px = innerWidth * innerHeight * dpr * dpr;
-  const cap = matchMedia('(pointer: coarse)').matches ? 0.45e6 : 1.1e6;   // celular: menos pixels
+  const cap = Q.get('px') ? +Q.get('px') : matchMedia('(pointer: coarse)').matches ? 0.45e6 : 1.1e6;   // celular: menos pixels; ?px= força (teste)
   const sc = SCALE * Math.min(1, Math.sqrt(cap / (px * SCALE * SCALE)));
   canvas.width = Math.round(innerWidth * dpr * sc);
   canvas.height = Math.round(innerHeight * dpr * sc);
   gl.viewport(0, 0, canvas.width, canvas.height);
+  fullDirty = true;
 }
 addEventListener('resize', resize);
 
-let last = performance.now() / 1000, boilFrame = 0, boilT = 0;
+let last = performance.now() / 1000, boilFrame = 0, boilT = 0, boilFrameB = 0, boilTB = 0;
 const blink = { v: 1, next: 2, end: 0 };
 let fruitU = [0, 0, 0, 0];
 
@@ -370,8 +372,12 @@ function step(dt, now) {
   if (now > blink.next) { blink.v = 0; blink.end = now + 0.15; blink.next = now + 2 + Math.random() * 3; }
   if (blink.v === 0 && now > blink.end) blink.v = 1;
 
-  const animating = B.animating || [A.plant, A.seedY, A.stoneY, A.wilt, A.dry, A.worm, A.cloud, A.sunY].some(a => a.busy);
-  if (animating) { boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; } }
+  // textura ferve separada: a do mundo só quando algo do mundo anima, a da Bolota só quando ela anima
+  // (assim a Bolota agindo não obriga a redesenhar a tela inteira)
+  if ([A.plant, A.seedY, A.stoneY, A.wilt, A.dry, A.worm, A.cloud, A.sunY].some(a => a.busy)) {
+    boilT += dt; if (boilT >= 1 / BOIL_FPS) { boilT = 0; boilFrame++; }
+  }
+  if (B.animating) { boilTB += dt; if (boilTB >= 1 / BOIL_FPS) { boilTB = 0; boilFrameB++; } }
   // ronco enquanto a Bolota dorme
   Sfx.loop('snore', B.present > 0.5 && B.M.sleep.t > 0.5);
 }
@@ -379,7 +385,7 @@ function step(dt, now) {
 function draw(now) {
   const f = (n, ...v) => gl[`uniform${v.length}f`](U[n], ...v);
   f('uRes', canvas.width, canvas.height);
-  f('uTime', now); f('uFrame', boilFrame); f('uSunFrame', Math.floor(now * BOIL_FPS)); f('uBlink', blink.v); f('uPastel', PASTEL);
+  f('uTime', now); f('uFrame', boilFrame); f('uFrameB', boilFrameB); f('uSunFrame', Math.floor(now * BOIL_FPS)); f('uBlink', blink.v); f('uPastel', PASTEL);
   f('uSquash', Math.max(-0.3, Math.min(0.3, A.plant.vel * 0.06)));
   f('uRain', A.rain.v); f('uSun', Math.max(0, A.sun.v)); f('uNight', A.night.v);
   f('uPlant', Math.max(0, A.plant.v), A.wilt.v, A.wet.v, A.dry.v);
@@ -397,11 +403,129 @@ function draw(now) {
   emoteUniforms();
   // enquadra a cena na área livre acima da bandeja (no celular a bandeja ocupa bastante)
   const k = canvas.height / innerHeight;
-  const tray = mode === 'play' ? ($('tray').getBoundingClientRect().height + 14) * k : 0;
-  const free = canvas.height - tray;
-  f('uView', Math.min(free, canvas.width / 1.3), tray / 2);
-  f('uIcon', 0); f('uCam', 0, 2.85, 5.9); f('uTa', 0, 1.25, 0); f('uFocal', 2.25);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const tray = mode === 'play' ? (trayH() + 14) * k : 0;
+  VIEW.den = Math.min(canvas.height - tray, canvas.width / 1.3); VIEW.off = tray / 2;
+  f('uView', VIEW.den, VIEW.off);
+  f('uIcon', 0); f('uCam', ...CAM.ro); f('uTa', ...CAM.ta); f('uFocal', CAM.focal);
+}
+
+// ---------- redesenho parcial: só os retângulos da tela onde algo mudou ----------
+// O quadro fica guardado (preserveDrawingBuffer). Cada objeto que se mexe vira uma esfera no mundo com uma
+// "assinatura"; se ela mudou, o retângulo dele (posição antiga + nova + sombra no chão) é redesenhado.
+// Mudanças que afetam a luz da cena inteira (noite, chuva, sol, textura fervendo) redesenham tudo.
+const CAM = { ro: [0, 2.85, 5.9], ta: [0, 1.25, 0], focal: 2.25 };
+const VIEW = { den: 1, off: 0 };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const nrm = a => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const WW = nrm(sub(CAM.ta, CAM.ro)), UU = nrm(cross(WW, [0, 1, 0])), VV = cross(UU, WW);
+let trayCache = 0, trayAt = 0;
+function trayH() { if (nowMsG - trayAt > 500) { trayCache = $('tray').getBoundingClientRect().height; trayAt = nowMsG; } return trayCache; }
+const STONE_C = [0.72, 1.05, -0.45], SUN_C = [2.3, 3.25, -2.2];
+let fullDirty = true;
+const AMB_FPS = 30;   // respirar, minhoca, abelha: 30 quadros/s bastam e custam metade
+let EXACT = false;    // teste: tudo na taxa cheia e sombra sempre junto, pra qualquer diferença ser rastro de verdade
+const ambT = (now, fps) => EXACT ? now : Math.floor(now * fps);
+const prevEnts = new Map();
+let prevGlobal = '';
+const stats = { frames: 0, pixels: 0, full: 0 };
+
+// esfera do mundo → retângulo na tela (pixels do canvas, origem embaixo à esquerda, como o gl.scissor)
+function rectOf(c, r) {
+  const d = sub(c, CAM.ro), z = dot3(d, WW);
+  if (z < 0.2) return [0, 0, canvas.width, canvas.height];
+  const s = CAM.focal / z * VIEW.den / 2;
+  const cx = dot3(d, UU) * s + canvas.width / 2, cy = dot3(d, VV) * s + canvas.height / 2 + VIEW.off;
+  const pr = r * s * 1.1 + 3;
+  return [cx - pr, cy - pr, cx + pr, cy + pr];
+}
+// sombra: onde a esfera projeta no chão da ilha, na direção oposta à luz
+function shadowRect(c, r) {
+  const n = A.night.v, L = nrm([-0.65 + 1.15 * n, 0.95 - 0.05 * n, 0.55 - 0.25 * n]);
+  const t = Math.max(0, (c[1] - 1.0) / L[1]);
+  return rectOf([c[0] - L[0] * t, 1.0, c[2] - L[2] * t], r * 1.4 + 0.1);
+}
+function entities(now) {
+  const E = [];
+  // sig: pose/posição (muda a sombra também); amb: só movimento miúdo no lugar (respirar, piscar, balançar)
+  const add = (key, c, r, sig, shadow, amb = []) => E.push({ key, c, r, sig, shadow, amb });
+  if (B.present > 0.01) {
+    const c = [B.pos[0], B.pos[1] + B.hop, B.pos[2]];
+    // folha da cabeça e braços passam do corpo; esticada (sq > 0) ela cresce pra cima: esfera folgada
+    const r = (0.62 + 0.1 * B.M.melt.v) * (1 + 0.45 * B.M.bloat.v) * (1 + Math.max(0, B.S.sq.v)) + 0.06;
+    add('bolota', c, r, [...c, B.present, B.M.melt.v, B.M.bloat.v, B.M.scared.v, B.M.sleep.v,
+      B.S.sq.v, B.S.fwd.v, B.S.armL.v, B.S.armR.v, B.yaw.v, B.S.sway.v, boilFrameB].map(x => +x.toFixed(3)), true,
+      [B.mouth.v, B.S.sur.v, blink.v, ambT(now, AMB_FPS)]);
+  }
+  if (A.plant.v > 0.01) {
+    const big = A.plant.v > 1.02, sy = Math.max(0, A.seedY.v);
+    add('plant', big ? [PLANT[0], PLANT[1] + 1.2, PLANT[2]] : [PLANT[0], PLANT[1] + sy, PLANT[2]], big ? 1.55 : 0.3,
+      [A.plant.v, A.wilt.v, A.plant.vel, sy], true);
+  }
+  if (A.stone.v > 0.01) add('stone', [STONE_C[0], STONE_C[1] + Math.max(0, A.stoneY.v), STONE_C[2]], 0.5, [A.stone.v, A.stoneY.v], true);
+  if (A.worm.v > 0.01) add('worm', [WORM[0], WORM[1] + 0.12, WORM[2]], 0.3, [A.worm.v], true, [ambT(now, AMB_FPS)]);
+  if (A.cloud.v > 0.01) {
+    const c = A.cloudP.map(a => a.v);
+    add('cloud', c, 0.9 * A.cloud.v + 0.05, [...c, A.cloud.v, A.rain.v, A.rain.v > 0.01 ? now : 0], false);
+    if (A.rain.v > 0.01) add('rain', [c[0], (c[1] + 1) / 2, c[2]], Math.hypot(0.65, (c[1] - 1) / 2) + 0.1, [now], false);
+  }
+  if (A.sun.v > 0.01) add('sun', [SUN_C[0], SUN_C[1] - A.sunY.v, SUN_C[2]], 0.8, [Math.floor(now * BOIL_FPS), A.sun.v, A.sunY.v], false);
+  if (A.bee.v > 0.01) add('bee', A.beeP.map(a => a.v), 0.22 * A.bee.v + 0.03, [A.bee.v, ambT(now, AMB_FPS)], false);
+  if (fruitU[3] > 0) add('fruit', fruitU.slice(0, 3), 0.15, [...fruitU], true);
+  for (const e of emos) if (e.pos && e.scale.v > 0.002)
+    add('emo' + e.id, e.pos, 0.34 * e.scale.v + 0.03, [...e.pos, e.scale.v, e.rot], false);
+  if (A.night.v > 0.01) add('fly', A.fly.slice(0, 3).map(a => a.v), A.fly[3].v + 0.65, [...A.fly.map(a => +a.v.toFixed(3))], false,
+    [ambT(now, 20)]);                                      // vagalumes a 20 quadros/s
+  return E;
+}
+const sameSig = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-5);
+function dirtyRects(now) {
+  const g = [canvas.width, canvas.height, VIEW.den, VIEW.off, A.rain.v, A.sun.v, A.night.v, A.wet.v, A.dry.v, boilFrame, PASTEL]
+    .map(x => +x.toFixed(4)).join();
+  const E = entities(now), seen = new Set(), R = [];
+  let full = fullDirty || g !== prevGlobal;
+  prevGlobal = g;
+  for (const e of E) {
+    seen.add(e.key);
+    // objetos no chão escurecem a grama em volta (oclusão de ambiente): margem extra
+    const own = rectOf(e.c, e.r + (e.shadow ? 0.25 : 0)), rects = [own];
+    if (e.shadow) rects.push(shadowRect(e.c, e.r + 0.15));
+    const p = prevEnts.get(e.key);
+    // guarda onde o objeto foi DESENHADO por último (se não redesenhou, o retângulo antigo continua valendo)
+    if (!p || !sameSig(p.sig, e.sig)) { R.push(...rects); if (p) R.push(...p.rects); prevEnts.set(e.key, { sig: e.sig, amb: e.amb, rects }); }
+    else if (!sameSig(p.amb, e.amb)) {                          // só mexeu no lugar; a sombra refresca a cada ~0,5 s
+      R.push(...(EXACT || stats.frames % 30 === 0 ? rects : [own])); p.amb = e.amb;
+    }
+  }
+  for (const [k, p] of prevEnts) if (!seen.has(k)) { R.push(...p.rects); prevEnts.delete(k); }   // sumiu: apaga
+  if (full) { stats.full++; return null; }
+  // recorta na tela, arredonda pra fora e junta os que se encostam
+  let rs = R.map(([x0, y0, x1, y1]) => [Math.max(0, Math.floor(x0)), Math.max(0, Math.floor(y0)),
+    Math.min(canvas.width, Math.ceil(x1)), Math.min(canvas.height, Math.ceil(y1))]).filter(r => r[2] > r[0] && r[3] > r[1]);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < rs.length && !merged; i++) for (let j = i + 1; j < rs.length; j++) {
+      const a = rs[i], b = rs[j];
+      if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) {
+        rs[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+        rs.splice(j, 1); merged = true; break;
+      }
+    }
+  }
+  const area = rs.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0);
+  return area > 0.6 * canvas.width * canvas.height ? null : rs;
+}
+function frame(now) {
+  draw(now);
+  const rs = dirtyRects(now);
+  fullDirty = false;
+  stats.frames++;
+  if (!rs) { gl.disable(gl.SCISSOR_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3); stats.pixels += canvas.width * canvas.height; return; }
+  if (!rs.length) return;                                        // nada mudou: o quadro guardado continua valendo
+  gl.enable(gl.SCISSOR_TEST);
+  for (const r of rs) { gl.scissor(r[0], r[1], r[2] - r[0], r[3] - r[1]); gl.drawArrays(gl.TRIANGLES, 0, 3); stats.pixels += (r[2] - r[0]) * (r[3] - r[1]); }
+  gl.disable(gl.SCISSOR_TEST);
 }
 
 // ---------- ícones de massinha dos botões: o próprio shader desenha cada item sozinho ----------
@@ -449,7 +573,7 @@ function tick(nowMs) {
   nowMsG = nowMs;
   const now = nowMs / 1000, dt = Math.min(0.05, now - last); last = now;
   step(dt, now);
-  draw(now);
+  frame(now);
   requestAnimationFrame(tick);
 }
 
@@ -481,6 +605,66 @@ window.brota = {
   reset: startGame, toMenu, get mode() { return mode; },
   get state() { return S; }, get actor() { return B; }, anims: () => A,
   get busy() { return isBusy(); },
+  // tempo de GPU por quadro (ms): desenha n quadros e espera a GPU terminar (readPixels sincroniza)
+  bench(n = 20) {
+    const px = new Uint8Array(4), now = performance.now() / 1000;
+    fullDirty = true; frame(now); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t0 = performance.now(), p0 = stats.pixels;
+    for (let i = 0; i < n; i++) { step(1 / 60, now + i / 60); frame(now + i / 60); }
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return [+((performance.now() - t0) / n).toFixed(3), +((stats.pixels - p0) / n / (canvas.width * canvas.height) * 100).toFixed(1) + '%'];
+  },
+  benchFull(n = 20) {
+    const px = new Uint8Array(4), now = performance.now() / 1000;
+    draw(now); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) { draw(now + i / 60); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    fullDirty = true;
+    return +((performance.now() - t0) / n).toFixed(3);
+  },
+  // compara o quadro montado aos pedaços com um redesenho inteiro no mesmo instante (fantasmas = diferença)
+  ghostCheck() {
+    const W = canvas.width, H = canvas.height, a = new Uint8Array(W * H * 4), b = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.disable(gl.SCISSOR_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    let bad = 0, max = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let i = 0; i < a.length; i += 4) {
+      const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+      if (d > 6) { bad++; const x = (i / 4) % W, y = Math.floor(i / 4 / W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (d > max) max = d;
+    }
+    if (bad > (window.__ghostMin || 1000) && !window.__ghostImg) {                       // guarda o par pra inspeção
+      const toURL = px => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+        const im = g.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+        g.putImageData(im, 0, 0); return c.toDataURL(); };
+      window.__ghostImg = { guardado: toURL(a), redesenho: toURL(b), info: { stats: { ...stats }, mode, placed: S.placed.slice(), view: { ...VIEW } } };
+    }
+    return { pixelsDiferentes: bad, pct: +(bad / (W * H) * 100).toFixed(3), maxDiff: max, caixa: bad ? [x0, y0, x1, y1] : null, W, H };
+  },
+  get pixels() { return canvas.width * canvas.height; },
+  // varredura de rastros: joga a ordem inteira comparando com redesenho completo a cada ~120 ms
+  sweep(order) {
+    EXACT = true;
+    const res = { worst: { pixelsDiferentes: 0 }, samples: 0, done: false };
+    window.__sweep = res;
+    const check = label => {
+      const g = this.ghostCheck(); res.samples++;
+      if (g.pixelsDiferentes > res.worst.pixelsDiferentes) res.worst = { ...g, label };
+    };
+    const iv = setInterval(() => check(S.placed.join('>') + ' t=' + (nowMsG / 1000).toFixed(1)), 120);
+    let i = 0;
+    const next = () => {
+      if (i < order.length) { if (!isBusy() && place(order[i])) i++; setTimeout(next, 150); return; }
+      if (!$('end').hidden && !(B.busy && !B.chase)) setTimeout(() => { clearInterval(iv); EXACT = false; res.done = true; }, 1500);
+      else setTimeout(next, 150);
+    };
+    startGame(); next();
+    return 'started';
+  },
+  get stats() { return stats; },
   // aplica a ordem inteira sem esperar as animações
   run(order) { startGame(); force = true; for (const it of order) place(it); force = false; },
 };

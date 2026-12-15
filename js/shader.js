@@ -7,7 +7,7 @@ window.BROTA_FS = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 uRes;
-uniform float uTime, uFrame, uSunFrame, uBlink, uPastel, uSquash, uRain, uSun, uNight;
+uniform float uTime, uFrame, uFrameB, uSunFrame, uBlink, uPastel, uSquash, uRain, uSun, uNight;
 uniform vec4 uPlant;   // x crescimento 0..5, y murcha, z molhado, w rachado
 uniform vec2 uStone;   // x presença, y queda
 uniform vec4 uBol;     // xyz posição, w presença
@@ -64,9 +64,11 @@ float lumpB(vec3 p, float frame){
   float boil = mod(frame, 3.0);
   return (vnoise(p*5.0 + vec3(boil*1.7, boil*0.9, 0))-0.5)*0.03 + (vnoise(p*23.0 + boil*3.1)-0.5)*0.008;
 }
-float lumpf(vec3 p){ return lumpB(p, uFrame); }
+bool gNoLump = false;  // sombra e AO: calombos não mudam nada visível
+float lumpf(vec3 p){ return gNoLump ? 0.0 : lumpB(p, uFrame); }
 // versão para objetos pequenos: calombos mais finos
 float lumpS(vec3 p){
+  if (gNoLump) return 0.0;
   float boil = mod(uFrame, 3.0);
   return (vnoise(p*11.0 + vec3(boil*1.7, boil*0.9, 0))-0.5)*0.016 + (vnoise(p*31.0 + boil*3.1)-0.5)*0.006;
 }
@@ -78,15 +80,13 @@ const vec3 SUN   = vec3(2.3, 3.25, -2.2);
 const vec3 DARK  = vec3(0.03, 0.02, 0.03);
 
 // ---------- planta: semente → broto → mudinha → árvore florida → frutas ----------
-const vec3 DOTS[7] = vec3[7](vec3(0.2,0.5,0.84), vec3(-0.55,0.35,0.76), vec3(0.7,0.15,0.7), vec3(-0.15,0.85,0.5),
-                             vec3(0.45,0.8,0.4), vec3(-0.8,0.1,0.58), vec3(0.05,0.05,1.0));
+const vec3 DOTS[7] = vec3[7](vec3(0.2004,0.5011,0.8419), vec3(-0.5493,0.3495,0.7590), vec3(0.6991,0.1498,0.6991), vec3(-0.1504,0.8521,0.5013), vec3(0.4494,0.7990,0.3995), vec3(-0.8055,0.1007,0.5840), vec3(0.0499,0.0499,0.9975));
 vec4 plant(vec3 p){
   float gp = uPlant.x, wilt = uPlant.y;
   float s0 = clamp(gp,0.,1.), s1 = clamp(gp-1.,0.,1.), s2 = clamp(gp-2.,0.,1.), s3 = clamp(gp-3.,0.,1.), s4 = clamp(gp-4.,0.,1.);
   vec3 q = p - PLANT;
   q.y /= 1.0 + uSquash; q.xz /= 1.0 - 0.5*uSquash;
   q.x -= wilt*0.35*q.y*q.y;                                        // murcha: tomba pro lado
-  q.x -= 0.03*sin(uTime*1.7)*q.y*q.y*(1.0-wilt);                   // balança com o vento
   vec3 dead = lin(vec3(0.62,0.5,0.28));
 
   vec4 r = vec4(sdEll(q - vec3(0,0.02+uExtra.x,0), vec3(0.11,0.075,0.09)*s0*(1.0-0.5*s2) + 0.001), lin(vec3(0.78,0.55,0.32)));
@@ -106,7 +106,7 @@ vec4 plant(vec3 p){
     vec3 lq = b - vec3(0, hy, 0);
     lq.x = abs(lq.x);
     lq -= vec3(0.17*ls, 0.03*ls, 0);
-    lq.xy = rot(0.5 - wilt*1.2 + 0.08*sin(uTime*2.3)) * lq.xy;
+    lq.xy = rot(0.5 - wilt*1.2) * lq.xy;
     r = smU(r, vec4(sdEll(lq, vec3(0.2,0.045,0.1)*ls + 0.001), mix(lin(vec3(0.44,0.76,0.28)), dead, wilt)), 0.04);
   }
   if (s3 > 0.01){
@@ -121,7 +121,7 @@ vec4 plant(vec3 p){
     vec3 dc = mix(lin(vec3(0.97,0.6,0.72)), lin(vec3(0.95,0.36,0.22)), s4);
     float ds = 0.055*s3*(1.0-s4) + 0.08*s4;
     for (int i=0; i<7; i++){
-      vec3 dp = cc - normalize(DOTS[i])*k*1.02;
+      vec3 dp = cc - DOTS[i]*k*1.02;
       r = smU(r, vec4(length(dp) - ds, dc), 0.015);
     }
   }
@@ -337,7 +337,7 @@ vec4 map(vec3 p){
   // nuvem só faz sombra enquanto chove (estacionada no canto, a sombra no fundo vira um borrão)
   if (uCloud.w > 0.01 && !(gShadow && (uRain < 0.05 || gNoCloud))){
     float d = length(p - uCloud.xyz) - 0.85*uCloud.w;
-    if (d < 0.1){ vec4 c = cloud(p); c.x += lumpf(p)*0.8; r = U(r, c); } else r = U(r, PX(d));
+    if (d < 0.1){ vec4 c = cloud(p); if (c.x < 0.05) c.x += lumpf(p)*0.8; r = U(r, c); } else r = U(r, PX(d));
     if (uRain > 0.01) r = U(r, rain(p));
   }
   vec3 sp = SUN - vec3(0, uExtra.y, 0);
@@ -347,12 +347,12 @@ vec4 map(vec3 p){
   }
   if (uBee.w > 0.01 && !gShadow){
     float d = length(p - uBee.xyz) - 0.17*uBee.w;
-    if (d < 0.1){ vec4 c = bee(p); c.x += lumpS(p)*0.6; r = U(r, c); } else r = U(r, PX(d));
+    if (d < 0.1){ vec4 c = bee(p); if (c.x < 0.03) c.x += lumpS(p)*0.6; r = U(r, c); } else r = U(r, PX(d));
   }
   if (!gShadow) for (int i=0; i<6; i++){                         // expressões (sem sombra nem AO)
     if (uEmo[i].w < 0.002) continue;
     float d = length(p - uEmo[i].xyz) - 0.32*uEmo[i].w;
-    if (d < 0.1){ vec4 c = emote(p, uEmo[i], uEmoK[i]); c.x += lumpS(p*1.7)*0.35*uEmo[i].w; r = U(r, c); } else r = U(r, PX(d));
+    if (d < 0.1){ vec4 c = emote(p, uEmo[i], uEmoK[i]); if (c.x < 0.03) c.x += lumpS(p*1.7)*0.35*uEmo[i].w; r = U(r, c); } else r = U(r, PX(d));
   }
   if (uFruit.w > 0.005){
     float d = length(p - uFruit.xyz) - uFruit.w - 0.05;
@@ -361,19 +361,18 @@ vec4 map(vec3 p){
   // Bolota e pedra podem estar caindo do céu: ficam fora do volume da ilha
   if (uBol.w > 0.01){
     float d = length(p - uBol.xyz) - 0.75*(1.0 + 0.45*uBolS.y);
-    if (d < 0.1){ vec4 c = critter(p); c.x += lumpf(p)*0.7; r = U(r, c); } else r = U(r, PX(d));
+    if (d < 0.1){ vec4 c = critter(p); if (c.x < 0.05 && !gNoLump) c.x += lumpB(p, uFrameB)*0.7; r = U(r, c); } else r = U(r, PX(d));
   }
 
   // volume envolvente da ilha (limite inferior conservador)
   float bnd = (length((p - vec3(0,1.45,-0.1)) / vec3(2.1,2.25,1.9)) - 1.0) * 1.9;
   if (uIcon < 0.5 && bnd > 0.2 && !gFull) return U(r, PX(bnd));
 
-  float lump = lumpf(p);
   vec3 soil = lin(vec3(0.6,0.36,0.22)) * mix(1.0, 0.62, uPlant.z);
   vec4 isl = vec4(sdEll(p - vec3(0,0.47,0), vec3(1.8,0.55,1.5)), soil);
   isl = smU(isl, vec4(sdEll(p - vec3(0.1,0.18,0.05), vec3(1.2,0.35,1.0)), lin(vec3(0.52,0.3,0.18)) * mix(1.0, 0.62, uPlant.z)), 0.3);
   vec3 gc = mix(lin(vec3(0.47,0.74,0.32)), lin(vec3(0.78,0.68,0.4)), uPlant.w) * mix(1.0, 0.8, uPlant.z);
-  float crack = uPlant.w * smoothstep(0.035, 0.0, abs(vnoise(p*3.2) - 0.5)) * step(0.9, p.y);
+  float crack = (uPlant.w > 0.001 && p.y > 0.9) ? uPlant.w * smoothstep(0.035, 0.0, abs(vnoise(p*3.2) - 0.5)) : 0.0;
   gc = mix(gc, lin(vec3(0.42,0.3,0.18)), crack);
   isl = smU(isl, vec4(sdEll(p - vec3(0,0.85,0), vec3(1.8,0.22,1.52)), gc), 0.06);
   if (uIcon > 0.5) isl = vec4(1e5, vec3(0));
@@ -386,36 +385,38 @@ vec4 map(vec3 p){
   }
   vec4 obj = isl;
   if (uPlant.x > 0.01){
-    float dp = length(p - PLANT - vec3(0,1.2,0)) - 1.5 - uExtra.x;
+    // só semente (caindo ou no chão): esfera pequena que acompanha a queda; planta crescida: esfera da árvore
+    float dp = uPlant.x < 1.02 ? length(p - PLANT - vec3(0, 0.02 + uExtra.x, 0)) - 0.25
+                               : length(p - PLANT - vec3(0,1.2,0)) - 1.5;
     obj = dp < 0.1 ? smU(obj, plant(p), 0.04) : U(obj, PX(dp));
   }
   if (uWorm > 0.01){
     float dw = length(p - WORM - vec3(0,0.05,0)) - 0.45;
     obj = dw < 0.1 ? smU(obj, worm(p), 0.03) : U(obj, PX(dw));
   }
-  obj.x += lump;
+  if (obj.x < 0.05) obj.x += lumpf(p);
   return U(r, obj);
 }
 
 vec3 normal(vec3 p){
-  vec2 e = vec2(0.0015, 0);
-  return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x, map(p+e.yxy).x-map(p-e.yxy).x, map(p+e.yyx).x-map(p-e.yyx).x));
+  const vec2 k = vec2(1,-1); const float h = 0.0015;
+  return normalize(k.xyy*map(p + k.xyy*h).x + k.yyx*map(p + k.yyx*h).x + k.yxy*map(p + k.yxy*h).x + k.xxx*map(p + k.xxx*h).x);
 }
 float shadow(vec3 ro, vec3 rd){
-  float res = 1.0, t = 0.02; gShadow = true;
-  for (int i=0; i<40; i++){
+  float res = 1.0, t = 0.02; gShadow = true; gNoLump = true;
+  for (int i=0; i<32; i++){
     vec4 m = map(ro + rd*t); float h = m.x;
     if (m.y >= 0.0) res = min(res, 9.0*h/t);
-    t += clamp(h, 0.015, 0.25);
+    t += clamp(h, 0.02, 0.3);
     if (res < 0.002 || t > 6.0) break;
   }
-  gShadow = false;
+  gShadow = false; gNoLump = false;
   return clamp(res, 0., 1.);
 }
 float ao(vec3 p, vec3 n){
-  float o = 0.0, s = 1.0; gFull = true; gShadow = true;   // sol e abelha também não escurecem o fundo
+  float o = 0.0, s = 1.0; gFull = true; gShadow = true; gNoLump = true;   // sol e abelha também não escurecem o fundo
   for (int i=1; i<=5; i++){ float h = 0.03*float(i)*float(i); vec4 m = map(p+n*h); o += (h - (m.y < 0.0 ? h : m.x))*s; s *= 0.75; }
-  gFull = false; gShadow = false;
+  gFull = false; gShadow = false; gNoLump = false;
   return clamp(1.0 - 1.6*o, 0., 1.);
 }
 
