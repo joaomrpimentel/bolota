@@ -4,7 +4,7 @@ Um quebra-cabeça de massinha no navegador. Oito coisas, uma ilha e uma ordem ce
 
 Cada item que você coloca mexe com o que já está na ilha. Só uma ordem leva tudo ao nível máximo; as outras levam a finais diferentes (e a Bolota reage a todos).
 
-**Jogar:** https://joaomrpimentel.github.io/bolota/
+**Jogar:** https://bolota.jotaverse.com.br
 
 - Tudo é desenhado em tempo real com raymarching de SDF em WebGL2: a "massinha" é feita de formas que se fundem, com calombos e textura que ferve enquanto algo anima.
 - Sons sintetizados com WebAudio, sem arquivos.
