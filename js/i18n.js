@@ -61,6 +61,9 @@
       score: (g, t) => `nível ${g} de ${t}`,
       rank: g => g >= 11 ? 'MAX! Ordem perfeita!' : g >= 9 ? 'Quase lá!' : g >= 6 ? 'Tá crescendo!' : g >= 3 ? 'Brotinho' : 'Ainda é semente',
       locked: '???',
+      qualAuto: 'qualidade: auto', qualMax: 'qualidade: máxima',
+      qualNote: 'Seu computador é mais modesto: baixamos um pouco a resolução e travamos em 30 quadros por segundo pra rodar liso.',
+      qualOk: 'beleza', qualHi: 'qualidade máxima (vai ficar lento)',
     },
     en: {
       loading: 'kneading the clay…', play: 'play', helpBtn: 'how to play', endingsBtn: 'endings', lang: 'Português',
@@ -82,6 +85,9 @@
       score: (g, t) => `level ${g} of ${t}`,
       rank: g => g >= 11 ? 'MAX! Perfect order!' : g >= 9 ? 'So close!' : g >= 6 ? 'Growing!' : g >= 3 ? 'Little sprout' : 'Still a seed',
       locked: '???',
+      qualAuto: 'quality: auto', qualMax: 'quality: max',
+      qualNote: 'Your computer is on the modest side: we lowered the resolution a bit and capped it at 30 frames per second so it runs smoothly.',
+      qualOk: 'got it', qualHi: 'max quality (will be slow)',
     },
   };
 

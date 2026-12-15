@@ -125,6 +125,13 @@
     #jv { transform: scale(.8); transform-origin: top left; }
   }
 
+  /* aviso de qualidade reduzida (só no menu) */
+  #qualNote { margin-top: 18px; }
+  #qualNote .clay { max-width: min(460px, 86vw); padding: 12px 20px 14px; text-align: center; font-size: 14px; animation: pop .45s cubic-bezier(.3,1.7,.5,1); }
+  #qualNote p { margin: 0 0 10px; }
+  #qualNote .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  @media (max-height: 520px) { #qualNote { margin-top: 4px; } #qualNote .clay { padding: 8px 14px 10px; font-size: 13px; } }
+
   /* fim */
   #end { position: fixed; left: 0; right: 0; top: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 25; }
   #end .clay { pointer-events: auto; padding: 14px 28px 18px; text-align: center; animation: pop .45s cubic-bezier(.3,1.7,.5,1); }
@@ -157,6 +164,10 @@
 
 <div id="menu" hidden>
   <div class="title" id="menuTitle"></div>
+  <div id="qualNote" hidden><div class="clay">
+    <p data-t="qualNote"></p>
+    <div class="row"><button class="btn go small" id="qualOk" data-t="qualOk"></button><button class="btn small" id="qualHi" data-t="qualHi"></button></div>
+  </div></div>
   <div class="buttons">
     <button class="btn go" id="playBtn" data-t="play"></button>
     <div class="row">
@@ -166,6 +177,7 @@
     <div class="row">
       <button class="btn small" id="langBtn" data-t="lang"></button>
       <button class="btn small" id="soundBtn"></button>
+      <button class="btn small" id="qualBtn"></button>
     </div>
   </div>
 </div>

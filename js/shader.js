@@ -24,6 +24,8 @@ uniform float uIcon;   // 0 cena; >0 ícone do botão (só o objeto, fundo trans
 uniform vec3 uCam, uTa; uniform float uFocal;
 uniform vec2 uView;    // x escala (px por unidade), y deslocamento do centro pra cima (px): cena acima da bandeja
 uniform vec4 uEmo[6];  // expressões da Bolota: xyz posição, w escala
+uniform float uEmoN;   // quantas expressões ativas (compactadas no começo do array)
+uniform vec4 uEmoB;    // esfera que envolve todas as expressões ativas
 uniform vec4 uEmoK[6]; // x tipo (1 ! · 2 ? · 3 coração · 4 … · 5 Z · 6 nota · 7 gota · 8 brilho), y giro, z balão (0/1)   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
 
 // ---------- ruído ----------
@@ -349,10 +351,17 @@ vec4 map(vec3 p){
     float d = length(p - uBee.xyz) - 0.17*uBee.w;
     if (d < 0.1){ vec4 c = bee(p); if (c.x < 0.03) c.x += lumpS(p)*0.6; r = U(r, c); } else r = U(r, PX(d));
   }
-  if (!gShadow) for (int i=0; i<6; i++){                         // expressões (sem sombra nem AO)
-    if (uEmo[i].w < 0.002) continue;
-    float d = length(p - uEmo[i].xyz) - 0.32*uEmo[i].w;
-    if (d < 0.1){ vec4 c = emote(p, uEmo[i], uEmoK[i]); if (c.x < 0.03) c.x += lumpS(p*1.7)*0.35*uEmo[i].w; r = U(r, c); } else r = U(r, PX(d));
+  // expressões (sem sombra nem AO): uma esfera envolve todas; o laço só roda perto delas e só pelas ativas
+  // (laço fixo de 6 com índice dinâmico custava caro em GPU integrada mesmo sem nenhuma expressão)
+  if (!gShadow && uEmoN > 0.5){
+    float db = length(p - uEmoB.xyz) - uEmoB.w;
+    if (db > 0.1) r = U(r, PX(db));
+    else for (int i=0; i<6; i++){
+      if (float(i) >= uEmoN) break;
+      vec4 e = uEmo[i];
+      float d = length(p - e.xyz) - 0.32*e.w;
+      if (d < 0.1){ vec4 c = emote(p, e, uEmoK[i]); if (c.x < 0.03) c.x += lumpS(p*1.7)*0.35*e.w; r = U(r, c); } else r = U(r, PX(d));
+    }
   }
   if (uFruit.w > 0.005){
     float d = length(p - uFruit.xyz) - uFruit.w - 0.05;
@@ -398,13 +407,20 @@ vec4 map(vec3 p){
   return U(r, obj);
 }
 
+// laços com início não-constante (Z = 0, mas o compilador não sabe): impede desenrolar e copiar map() várias
+// vezes. No Windows (ANGLE → HLSL) o shader desenrolado demorava muito pra compilar e podia travar o navegador
+#define Z min(int(uFrame), 0)
 vec3 normal(vec3 p){
-  const vec2 k = vec2(1,-1); const float h = 0.0015;
-  return normalize(k.xyy*map(p + k.xyy*h).x + k.yyx*map(p + k.yyx*h).x + k.yxy*map(p + k.yxy*h).x + k.xxx*map(p + k.xxx*h).x);
+  vec3 n = vec3(0.0);
+  for (int i=Z; i<4; i++){
+    vec3 e = 2.0*vec3(float(((i+3)>>1)&1), float((i>>1)&1), float(i&1)) - 1.0;   // tetraedro: (+--) (--+) (-+-) (+++)
+    n += e*map(p + e*0.0015).x;
+  }
+  return normalize(n);
 }
 float shadow(vec3 ro, vec3 rd){
   float res = 1.0, t = 0.02; gShadow = true; gNoLump = true;
-  for (int i=0; i<32; i++){
+  for (int i=Z; i<32; i++){
     vec4 m = map(ro + rd*t); float h = m.x;
     if (m.y >= 0.0) res = min(res, 9.0*h/t);
     t += clamp(h, 0.02, 0.3);
@@ -415,7 +431,7 @@ float shadow(vec3 ro, vec3 rd){
 }
 float ao(vec3 p, vec3 n){
   float o = 0.0, s = 1.0; gFull = true; gShadow = true; gNoLump = true;   // sol e abelha também não escurecem o fundo
-  for (int i=1; i<=5; i++){ float h = 0.03*float(i)*float(i); vec4 m = map(p+n*h); o += (h - (m.y < 0.0 ? h : m.x))*s; s *= 0.75; }
+  for (int i=Z+1; i<=5; i++){ float h = 0.03*float(i)*float(i); vec4 m = map(p+n*h); o += (h - (m.y < 0.0 ? h : m.x))*s; s *= 0.75; }
   gFull = false; gShadow = false; gNoLump = false;
   return clamp(1.0 - 1.6*o, 0., 1.);
 }
@@ -428,12 +444,13 @@ void main(){
   vec3 rd = normalize(uv.x*uu + uv.y*vv + uFocal*ww);
 
   float t = 0.0; vec4 m = vec4(0);
-  for (int i=0; i<128; i++){
+  for (int i=Z; i<128; i++){
     m = map(ro + rd*t);
-    if (m.x < 0.0008*t) break;
-    t += m.x*0.8;
+    if (m.x < 0.002*t) break;                                     // ~1/4 de pixel na resolução de jogo
+    t += m.x*0.9;
     if (t > 16.0) break;
   }
+  t += m.x;                                                       // passo final de graça: cola na superfície (sem faixas no fundo)
   if (uIcon > 0.5 && t > 15.0){ o = vec4(0); return; }            // ícone: fundo transparente
   vec3 p = ro + rd*t, n = normal(p), alb = max(m.yzw, 0.0);
   float night = uNight;

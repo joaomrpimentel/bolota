@@ -31,7 +31,7 @@ async function buildProgram() {
   gl.useProgram(prog);
   gl.bindVertexArray(gl.createVertexArray());
   for (const n of ['uRes', 'uTime', 'uFrame', 'uFrameB', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
-    'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal', 'uView'])
+    'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal', 'uView', 'uEmoN', 'uEmoB'])
     U[n] = gl.getUniformLocation(prog, n);
   U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
 }
@@ -113,12 +113,18 @@ function updateEmotes(dt, now) {
 }
 function emoteUniforms() {
   const a = new Float32Array(24), k = new Float32Array(24);
-  emos.slice(-6).forEach((e, i) => {
-    if (!e.pos) return;
-    a.set([...e.pos, Math.max(0, e.scale.v)], i * 4);
+  // só as visíveis, compactadas no começo; uma esfera envolvente deixa o shader pular todas de uma vez
+  const vis = emos.slice(-6).filter(e => e.pos && e.scale.v >= 0.002);
+  const c = [0, 0, 0];
+  vis.forEach((e, i) => {
+    a.set([...e.pos, e.scale.v], i * 4);
     k.set([KIND[e.kind], e.rot, e.bubble ? 1 : 0, 0], i * 4);
+    for (let j = 0; j < 3; j++) c[j] += e.pos[j] / vis.length;
   });
+  let rad = 0;
+  for (const e of vis) rad = Math.max(rad, Math.hypot(e.pos[0] - c[0], e.pos[1] - c[1], e.pos[2] - c[2]) + 0.32 * e.scale.v);
   gl.uniform4fv(U.uEmo, a); gl.uniform4fv(U.uEmoK, k);
+  gl.uniform1f(U.uEmoN, vis.length); gl.uniform4f(U.uEmoB, c[0], c[1], c[2], rad);
 }
 
 const vec = (a) => a.map(x => new Anim(x));
@@ -265,6 +271,7 @@ function applyTexts() {
   document.title = GAME_NAME;
   $('helpList').innerHTML = I18N.t('help').map(l => `<li>${l}</li>`).join('');
   soundLabels();
+  qualLabels();
   if (S) renderBar();
 }
 const SPK = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>';
@@ -274,6 +281,15 @@ function soundLabels() {
   $('tLang').textContent = I18N.lang === 'pt' ? 'PT' : 'EN';
   for (const id of ['tRestart', 'tMenu', 'tHelp', 'tSound', 'tLang', 'tEnds']) { $(id).title = I18N.t(id); $(id).setAttribute('aria-label', I18N.t(id)); }
 }
+function qualLabels() {
+  $('qualBtn').textContent = I18N.t(QUAL.pref === 'max' ? 'qualMax' : 'qualAuto');
+}
+// aviso no menu: a GPU é fraca, então baixamos a resolução e travamos em 30; dá pra trocar por qualidade máxima
+function qualNote() {
+  let seen = false; try { seen = localStorage.getItem('bolota.qualNote') === '1'; } catch { /* */ }
+  $('qualNote').hidden = seen || !QUAL.on || QUAL.k >= 0.98;
+}
+function closeQualNote() { $('qualNote').hidden = true; try { localStorage.setItem('bolota.qualNote', '1'); } catch { /* */ } }
 function toggleSound() { Sfx.unlock(); Sfx.toggleMute(); soundLabels(); }
 function showPanel(id, on) { $(id).hidden = !on; if (on) sfx('pop'); }
 function openGallery() {
@@ -296,6 +312,7 @@ function startGame() {
   Sfx.unlock(); reset();
   mode = 'play';
   $('menu').hidden = true; $('game').hidden = false;
+  $('qualNote').hidden = true;
 }
 $('playBtn').onclick = () => { sfx('click'); startGame(); };
 $('helpBtn').onclick = openHelp;
@@ -308,6 +325,9 @@ $('tLang').onclick = () => { I18N.set(I18N.lang === 'pt' ? 'en' : 'pt'); applyTe
 $('galBtn').onclick = openGallery;
 $('langBtn').onclick = () => { I18N.set(I18N.lang === 'pt' ? 'en' : 'pt'); applyTexts(); sfx('click'); };
 $('soundBtn').onclick = toggleSound;
+$('qualBtn').onclick = () => { sfx('click'); setQualPref(QUAL.pref === 'max' ? 'auto' : 'max'); $('qualNote').hidden = true; };
+$('qualOk').onclick = () => { sfx('click'); closeQualNote(); };
+$('qualHi').onclick = () => { sfx('click'); closeQualNote(); setQualPref('max'); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { b.closest('.panel').hidden = true; sfx('click'); });
 $('again').onclick = () => { sfx('click'); startGame(); };
 $('toMenu').onclick = () => { sfx('click'); toMenu(); };
@@ -327,13 +347,108 @@ function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const px = innerWidth * innerHeight * dpr * dpr;
   const cap = Q.get('px') ? +Q.get('px') : matchMedia('(pointer: coarse)').matches ? 0.45e6 : 1.1e6;   // celular: menos pixels; ?px= força (teste)
-  const sc = SCALE * Math.min(1, Math.sqrt(cap / (px * SCALE * SCALE)));
+  const sc = SCALE * Math.min(1, Math.sqrt(cap / (px * SCALE * SCALE))) * QUAL.k;
   canvas.width = Math.round(innerWidth * dpr * sc);
   canvas.height = Math.round(innerHeight * dpr * sc);
   gl.viewport(0, 0, canvas.width, canvas.height);
   fullDirty = true;
 }
 addEventListener('resize', resize);
+
+// ---------- qualidade adaptativa: GPU integrada não aguenta a resolução cheia a 60 quadros/s ----------
+// QUAL.k multiplica a escala do canvas. Modo "auto": calibra no carregamento e, se a GPU for fraca, trava em
+// 30 quadros/s e ajusta k pra caber nesse orçamento (mais resolução do que a 60). Modo "max": resolução cheia,
+// sem trava (avisa que pode ficar lento). ?px= ou ?q=hi forçam "max" sem salvar.
+const QUAL = {
+  k: 1, min: 0.25, cap: 0, est: [],
+  pref: (() => { try { return localStorage.getItem('bolota.qual') === 'max' ? 'max' : 'auto'; } catch { return 'auto'; } })(),
+  get on() { return this.pref === 'auto' && !Q.get('px') && Q.get('q') !== 'hi'; },
+};
+const CAP_FPS = 30;
+// orçamento de um redesenho da tela inteira (ms de GPU). Quadros comuns redesenham só um pedaço e cabem em 33 ms;
+// os que redesenham tudo (luz mudando, noite) ficam um pouco abaixo de 30 quadros/s
+const FULL_MS = 48;
+const TQ = gl && gl.getExtension('EXT_disjoint_timer_query_webgl2');   // tempo de GPU de verdade, quando existe
+let tqLive = null, tqPend = [];
+
+// mede só o bloco do centro (1/4 da tela, onde fica a ilha: o pedaço mais caro) e extrapola pra tela cheia.
+// Desenhar a tela inteira pra medir travaria o navegador justamente na máquina lenta.
+// 4 desenhos menos 1 desenho: tira o custo fixo da sincronização (readPixels), que a extrapolação multiplicaria
+function gpuMs() {
+  const px = new Uint8Array(4), now = performance.now() / 1000, W = canvas.width, H = canvas.height;
+  const w = Math.ceil(W / 2), h = Math.ceil(H / 2);
+  const run = n => {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return performance.now() - t0;
+  };
+  draw(now); gl.enable(gl.SCISSOR_TEST); gl.scissor((W - w) >> 1, ((H - h) >> 1) + Math.round(VIEW.off), w, h);
+  run(1);                                                         // aquece: GPU integrada parada está com clock baixo
+  const t1 = run(1), t4 = run(4);
+  gl.disable(gl.SCISSOR_TEST);
+  return Math.max(0, (t4 - t1) / 3) * (W * H) / (w * h);
+}
+function setQual(k) {
+  k = Math.max(QUAL.min, Math.min(1, k));
+  if (Math.abs(k - QUAL.k) < 0.02) return false;
+  QUAL.k = k; QUAL.est = []; resize(); return true;
+}
+// custo ~ pixels ~ k²: um passo pra perto do orçamento, depois confere (no máximo 3 rodadas)
+function calibrate() {
+  QUAL.est = [];
+  if (!QUAL.on) { QUAL.cap = 0; setQual(1); fullDirty = true; return; }
+  // sem GPU (Chrome com a placa bloqueada cai em renderização por software): direto pro mínimo
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const ren = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(ren)) setQual(QUAL.min);
+  else for (let i = 0; i < 3; i++) {
+    const ms = gpuMs();
+    if (ms < FULL_MS * 1.15) break;
+    if (!setQual(QUAL.k * Math.sqrt(FULL_MS / ms) * 0.95)) break;
+  }
+  // GPU que aguenta tudo na resolução cheia fica a 60; as outras travam em 30
+  QUAL.cap = QUAL.k < 0.98 ? CAP_FPS : 0;
+  fullDirty = true;
+}
+// jogando: custo estimado de um redesenho cheio (ms do quadro / fração redesenhada), de quadros que redesenharam
+// pelo menos 25% da tela. Desce rápido se passou muito do orçamento; sobe devagar se sobra folga (+12% ≈ +25% custo)
+function feedQual(ms, frac) {
+  if (!QUAL.on || frac < 0.25 || document.hidden) return;
+  QUAL.est.push(ms / frac);
+  if (QUAL.est.length < 12) return;
+  const med = QUAL.est.slice().sort((a, b) => a - b)[6];
+  QUAL.est = [];
+  if (med > FULL_MS * 1.3) setQual(QUAL.k * Math.max(0.7, Math.sqrt(FULL_MS / med)));
+  else if (med < FULL_MS * 0.65 && QUAL.k < 1) setQual(QUAL.k * 1.12);
+  if (QUAL.k < 0.98) QUAL.cap = CAP_FPS;
+}
+// tempo de GPU: uma consulta por quadro desenhado; o resultado chega uns quadros depois
+function tqBegin() {
+  if (!TQ || !QUAL.on || tqLive || tqPend.length > 3) return;
+  tqLive = gl.createQuery(); gl.beginQuery(TQ.TIME_ELAPSED_EXT, tqLive);
+}
+function tqEnd(frac) {
+  if (!tqLive) return;
+  gl.endQuery(TQ.TIME_ELAPSED_EXT); tqPend.push({ q: tqLive, frac }); tqLive = null;
+}
+function tqPoll() {
+  while (tqPend.length && gl.getQueryParameter(tqPend[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+    const { q, frac } = tqPend.shift();
+    if (!gl.getParameter(TQ.GPU_DISJOINT_EXT)) feedQual(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, frac);
+    gl.deleteQuery(q);
+  }
+}
+// sem timer de GPU: intervalo até o tick seguinte a um quadro desenhado (inclui a espera do vsync: mais grosseiro)
+function watchQual(dtMs, frac) {
+  if (TQ || frac <= 0 || dtMs > 1000) return;
+  feedQual(dtMs, frac);
+}
+function setQualPref(p) {
+  QUAL.pref = p;
+  try { localStorage.setItem('bolota.qual', p); } catch { /* */ }
+  calibrate(); qualLabels();
+}
 
 let last = performance.now() / 1000, boilFrame = 0, boilT = 0, boilFrameB = 0, boilTB = 0;
 const blink = { v: 1, next: 2, end: 0 };
@@ -516,16 +631,22 @@ function dirtyRects(now) {
   const area = rs.reduce((s, r) => s + (r[2] - r[0]) * (r[3] - r[1]), 0);
   return area > 0.6 * canvas.width * canvas.height ? null : rs;
 }
+let lastFrac = 0, lastDraw = 0;   // fração da tela redesenhada no último quadro; quando desenhou (trava de 30)
 function frame(now) {
   draw(now);
   const rs = dirtyRects(now);
   fullDirty = false;
   stats.frames++;
-  if (!rs) { gl.disable(gl.SCISSOR_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3); stats.pixels += canvas.width * canvas.height; return; }
-  if (!rs.length) return;                                        // nada mudou: o quadro guardado continua valendo
+  lastFrac = 0;
+  if (rs && !rs.length) return;                                  // nada mudou: o quadro guardado continua valendo
+  tqBegin();
+  if (!rs) { gl.disable(gl.SCISSOR_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3); stats.pixels += canvas.width * canvas.height; lastFrac = 1; tqEnd(1); return; }
   gl.enable(gl.SCISSOR_TEST);
-  for (const r of rs) { gl.scissor(r[0], r[1], r[2] - r[0], r[3] - r[1]); gl.drawArrays(gl.TRIANGLES, 0, 3); stats.pixels += (r[2] - r[0]) * (r[3] - r[1]); }
+  let px = 0;
+  for (const r of rs) { gl.scissor(r[0], r[1], r[2] - r[0], r[3] - r[1]); gl.drawArrays(gl.TRIANGLES, 0, 3); px += (r[2] - r[0]) * (r[3] - r[1]); }
   gl.disable(gl.SCISSOR_TEST);
+  stats.pixels += px; lastFrac = px / (canvas.width * canvas.height);
+  tqEnd(lastFrac);
 }
 
 // ---------- ícones de massinha dos botões: o próprio shader desenha cada item sozinho ----------
@@ -554,7 +675,7 @@ function renderIcons() {
     f('uSquash', 0); f('uRain', 0); f('uSun', 0); f('uNight', 0); f('uPlant', 0, 0, 0, 0); f('uStone', 0, 0);
     f('uBol', 0, 0, 0, 0); f('uBolS', 0, 0, 0, 0); f('uBolA', 0, 0, 0, 0); f('uBolB', 0, 0, 0, 0); f('uWorm', 0);
     f('uCloud', 0, 0, 0, 0); f('uBee', 0, 0, 0, 0); f('uFly', 0, 0, 0, 1); f('uFruit', 0, 0, 0, 0); f('uExtra', 0, 0, 0, 0);
-    gl.uniform4fv(U.uEmo, new Float32Array(24)); gl.uniform4fv(U.uEmoK, new Float32Array(24));
+    gl.uniform4fv(U.uEmo, new Float32Array(24)); gl.uniform4fv(U.uEmoK, new Float32Array(24)); f('uEmoN', 0);
     sp.set();
     const dir = [0.18, 0.32, 1], l = Math.hypot(...dir);
     f('uIcon', sp.icon || 1); f('uTa', ...sp.t); f('uCam', ...sp.t.map((x, i) => x + dir[i] / l * sp.d)); f('uFocal', 2.0);
@@ -571,9 +692,13 @@ function renderIcons() {
 
 function tick(nowMs) {
   nowMsG = nowMs;
-  const now = nowMs / 1000, dt = Math.min(0.05, now - last); last = now;
+  const now = nowMs / 1000, dt = Math.min(0.05, now - last);
+  watchQual((now - last) * 1000, lastFrac);
+  last = now; lastFrac = 0;
+  if (TQ) tqPoll();
   step(dt, now);
-  frame(now);
+  // trava de quadros (GPU fraca): anima todo tick, mas só desenha a cada 1/30 s (folga de 4 ms pro vsync)
+  if (!QUAL.cap || nowMs - lastDraw >= 1000 / QUAL.cap - 4) { lastDraw = nowMs; frame(now); }
   requestAnimationFrame(tick);
 }
 
@@ -589,6 +714,8 @@ async function boot() {
   renderIcons();
   resize();
   toMenu();
+  calibrate();
+  qualNote();
   applyTexts();
   requestAnimationFrame(tick);
   // deixa a tela de carregamento aparecer um pouquinho, mesmo em máquina rápida
@@ -665,6 +792,7 @@ window.brota = {
     return 'started';
   },
   get stats() { return stats; },
+  get qual() { return QUAL.k; },
   // aplica a ordem inteira sem esperar as animações
   run(order) { startGame(); force = true; for (const it of order) place(it); force = false; },
 };
