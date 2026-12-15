@@ -22,6 +22,7 @@ uniform vec4 uFruit;   // xyz posição, w raio (fruta caindo)
 uniform vec4 uExtra;
 uniform float uIcon;   // 0 cena; >0 ícone do botão (só o objeto, fundo transparente); 8 = vagalume
 uniform vec3 uCam, uTa; uniform float uFocal;
+uniform vec2 uView;    // x escala (px por unidade), y deslocamento do centro pra cima (px): cena acima da bandeja
 uniform vec4 uEmo[6];  // expressões da Bolota: xyz posição, w escala
 uniform vec4 uEmoK[6]; // x tipo (1 ! · 2 ? · 3 coração · 4 … · 5 Z · 6 nota · 7 gota · 8 brilho), y giro, z balão (0/1)   // x queda da semente, y sol abaixo do lugar, z aperto da nuvem, w achatar abelha
 
@@ -419,7 +420,7 @@ float ao(vec3 p, vec3 n){
 }
 
 void main(){
-  vec2 uv = (2.0*gl_FragCoord.xy - uRes) / (uIcon > 0.5 ? uRes.y : min(uRes.y, uRes.x/1.7));
+  vec2 uv = uIcon > 0.5 ? (2.0*gl_FragCoord.xy - uRes) / uRes.y : (2.0*gl_FragCoord.xy - uRes - vec2(0, 2.0*uView.y)) / uView.x;
   vec3 ro = uCam, ta = uTa;
   vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
   gCF = -ww; gCR = normalize(cross(vec3(0,1,0), gCF)); gCU = cross(gCF, gCR);

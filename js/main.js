@@ -31,7 +31,7 @@ async function buildProgram() {
   gl.useProgram(prog);
   gl.bindVertexArray(gl.createVertexArray());
   for (const n of ['uRes', 'uTime', 'uFrame', 'uSunFrame', 'uBlink', 'uPastel', 'uSquash', 'uRain', 'uSun', 'uNight',
-    'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal'])
+    'uPlant', 'uStone', 'uBol', 'uBolS', 'uBolA', 'uBolB', 'uWorm', 'uCloud', 'uBee', 'uFly', 'uFruit', 'uExtra', 'uIcon', 'uCam', 'uTa', 'uFocal', 'uView'])
     U[n] = gl.getUniformLocation(prog, n);
   U.uEmo = gl.getUniformLocation(prog, 'uEmo'); U.uEmoK = gl.getUniformLocation(prog, 'uEmoK');
 }
@@ -325,7 +325,8 @@ addEventListener('pointerdown', () => Sfx.unlock());
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const px = innerWidth * innerHeight * dpr * dpr;
-  const sc = SCALE * Math.min(1, Math.sqrt(1.1e6 / (px * SCALE * SCALE)));
+  const cap = matchMedia('(pointer: coarse)').matches ? 0.45e6 : 1.1e6;   // celular: menos pixels
+  const sc = SCALE * Math.min(1, Math.sqrt(cap / (px * SCALE * SCALE)));
   canvas.width = Math.round(innerWidth * dpr * sc);
   canvas.height = Math.round(innerHeight * dpr * sc);
   gl.viewport(0, 0, canvas.width, canvas.height);
@@ -394,6 +395,11 @@ function draw(now) {
   f('uFruit', ...fruitU);
   f('uExtra', Math.max(-0.02, A.seedY.v), A.sunY.v, A.rain.v * (0.5 + 0.5 * Math.sin(now * 9)), 0);
   emoteUniforms();
+  // enquadra a cena na área livre acima da bandeja (no celular a bandeja ocupa bastante)
+  const k = canvas.height / innerHeight;
+  const tray = mode === 'play' ? ($('tray').getBoundingClientRect().height + 14) * k : 0;
+  const free = canvas.height - tray;
+  f('uView', Math.min(free, canvas.width / 1.3), tray / 2);
   f('uIcon', 0); f('uCam', 0, 2.85, 5.9); f('uTa', 0, 1.25, 0); f('uFocal', 2.25);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
